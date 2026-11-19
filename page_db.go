@@ -9,6 +9,12 @@ import (
 
 func init() {
 	natives["Db"]["page"] = builtin{-1, func(in *Interp, env *Env, line int, a []any) any {
+		var given []any // o banco, se veio no 1º argumento; senão o padrão (jeito antigo), conferido depois da validação
+		if len(a) > 0 {
+			if _, ok := a[0].(*dbHandle); ok {
+				given, a = a[:1], a[1:]
+			}
+		}
 		if len(a) < 1 || len(a) > 3 {
 			fail(line, "Db.page espera (sql), (sql, [parâmetros]) ou (sql, [parâmetros], opções)")
 		}
@@ -67,6 +73,7 @@ func init() {
 				fail(line, "Db.page: o \"limite\" (%d) não pode passar do \"max\" (%d)", def, max)
 			}
 		}
+		h, _ := in.pick(append(given[:len(given):len(given)], sql), "Db.page", line, true)
 		p := in.pageRead(def, max, force)
 		pv, _ := p.get("pagina")
 		lv, _ := p.get("limite")
@@ -78,7 +85,7 @@ func init() {
 			params = []any{a[1]}
 		}
 		q := append([]any{sql + " LIMIT " + strconv.FormatInt(limite+1, 10) + " OFFSET " + strconv.FormatInt(off, 10)}, params...)
-		rows := in.dbRows(q, "Db.page", line, int(limite)+1)
+		rows := in.dbRows(h, q, "Db.page", line, int(limite)+1)
 		more := int64(len(rows)) > limite
 		if more {
 			rows = rows[:limite]
@@ -105,7 +112,7 @@ func init() {
 		if total {
 			cq := append([]any{"SELECT COUNT(*) AS n FROM (" + sql + ") AS djo_pagina"}, params...)
 			var n int64
-			if cr := in.dbRows(cq, "Db.page", line, 1); len(cr) == 1 {
+			if cr := in.dbRows(h, cq, "Db.page", line, 1); len(cr) == 1 {
 				v, _ := cr[0].get("n")
 				switch x := v.(type) {
 				case int64:

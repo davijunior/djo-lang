@@ -274,10 +274,14 @@ func specMain(args []string, out, errw io.Writer) int {
 	asJSON := fs.Bool("json", false, "saída em JSON")
 	lang := fs.String("lang", "", "idioma das mensagens: pt (padrão) ou en (ou DJO_LANG)")
 	seed := fs.Int64("seed", 0, "embaralha a ordem com esta semente (0: ordem do arquivo)")
+	strict := fs.Bool("db-strict", false, "o Db sem banco no 1º argumento (jeito antigo) vira erro (ou DJO_DB_STRICT=1)")
 	pos, err := parseMixed(fs, args)
 	if err != nil {
 		return 2
 	}
+	prevStrict := dbStrict
+	dbStrict = *strict || os.Getenv("DJO_DB_STRICT") == "1"
+	defer func() { dbStrict = prevStrict }()
 	if len(pos) > 1 {
 		fmt.Fprintln(errw, "uso: djo spec [-e filtro] [--json] [--lang en] [--seed N] [arquivo_spec.djo | pasta]")
 		return 2

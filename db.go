@@ -69,16 +69,84 @@ func dbCloseUnder(dir string) {
 	}
 }
 
-// dbState é o banco aberto pela página atual.
-type dbState struct {
-	db   *sql.DB
-	tx   *sql.Tx
-	kind string // kindSQLite, kindPostgres ou kindMySQL
+// dbHandle é um banco aberto: o valor que Db.open devolve (tipo "Db" na linguagem). É opaco: não
+// serializa, não mostra o endereço (nem senha) e vale só na execução que o abriu. O pool de conexões é do
+// processo (dbConns); o handle guarda a transação própria, então dois handles têm duas transações.
+type dbHandle struct {
+	db     *sql.DB
+	tx     *sql.Tx
+	kind   string // kindSQLite, kindPostgres ou kindMySQL
+	label  string // para print: sem usuário nem senha
+	owner  *Interp
+	closed bool
+}
+
+func (h *dbHandle) String() string { return "<Db " + h.label + ">" }
+
+// dbLabel: o que o print de um handle mostra. Nunca o usuário, a senha nem a query da URL.
+func dbLabel(kind, name string) string {
+	if kind == kindSQLite {
+		return kind + " " + name
+	}
+	if u, err := url.Parse(name); err == nil && u.Host != "" {
+		return kind + " " + u.Host + u.Path
+	}
+	return kind
+}
+
+// dbStrict (djo serve/spec -db-strict, DJO_DB_STRICT=1): o jeito antigo, sem handle, vira erro.
+var dbStrict bool
+
+func (in *Interp) newHandle(db *sql.DB, kind, name string) *dbHandle {
+	h := &dbHandle{db: db, kind: kind, label: dbLabel(kind, name), owner: in}
+	in.dbList = append(in.dbList, h)
+	return h
+}
+
+const dbRecipe = "abra o banco com var db = Db.open:\"arquivo.db\" e passe-o: Db.query:db:\"SELECT ...\""
+
+// pick separa o banco do resto dos argumentos. O 1º argumento pode ser o banco (jeito novo) ou, nas
+// chamadas que levam SQL (sqlFirst), o próprio SQL (jeito antigo, com o banco padrão da execução).
+func (in *Interp) pick(a []any, fn string, line int, sqlFirst bool) (*dbHandle, []any) {
+	if len(a) > 0 {
+		switch x := a[0].(type) {
+		case *dbHandle:
+			if x.owner != in {
+				failc(line, codeDBStale, "%s: este banco foi aberto por outra execução (um job ou página abre o próprio banco no começo: var db = Db.open:...)", fn)
+			}
+			if x.closed {
+				failc(line, codeDBClosed, "%s: este banco já foi fechado (Db.close)", fn)
+			}
+			if in.promOuter[x] {
+				fail(line, "'%s': há uma transação aberta (Db.begin) fora do promise; use o Db antes do begin ou depois do commit", fn)
+			}
+			return x, a[1:]
+		case string:
+			if !sqlFirst {
+				failc(line, codeDBFirstArg, "%s: o primeiro argumento é o banco (var db = Db.open:\"arquivo.db\"), mas recebeu String", fn)
+			}
+		case nil:
+			failc(line, codeDBFirstArg, "%s: o primeiro argumento é nil (a variável do banco ou do SQL está vazia? %s)", fn, dbRecipe)
+		default:
+			failc(line, codeDBFirstArg, "%s: o primeiro argumento é um banco (var db = Db.open:\"arquivo.db\") ou um texto SQL (modo antigo), mas recebeu %s", fn, typeName(a[0]))
+		}
+	}
+	if dbStrict {
+		failc(line, codeDBGlobalGone, "%s: sem o banco no 1º argumento (modo -db-strict): %s", fn, dbRecipe)
+	}
+	h := in.dbDefault
+	if h == nil {
+		fail(line, "%s: abra o banco antes: %s (um var db = Db.open não define o banco padrão do jeito antigo)", fn, dbRecipe)
+	}
+	if in.promOuter[h] {
+		fail(line, "'%s': há uma transação aberta (Db.begin) fora do promise; use o Db antes do begin ou depois do commit", fn)
+	}
+	return h, a
 }
 
 // sqlFor ajusta o SQL ao banco aberto: o "?" do djo vira $1, $2... no PostgreSQL.
-func (in *Interp) sqlFor(q string) string {
-	if in.dbs.kind == kindPostgres {
+func (h *dbHandle) sqlFor(q string) string {
+	if h.kind == kindPostgres {
 		return pgPlaceholders(q)
 	}
 	return q
@@ -89,24 +157,51 @@ type dbRunner interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-func (in *Interp) runner(fn string, line int) dbRunner {
-	if in.dbs.tx != nil {
-		return in.dbs.tx
+func (h *dbHandle) runner() dbRunner {
+	if h.tx != nil {
+		return h.tx
 	}
-	if in.dbs.db == nil {
-		fail(line, "%s: abra o banco antes com Db.open (arquivo .db ou endereço postgres:// / mysql://)", fn)
-	}
-	return in.dbs.db
+	return h.db
 }
 
-// closeTx desfaz uma transação esquecida aberta (fim da página ou erro).
-// txOpen diz se há uma transação aberta (Db.begin sem commit).
-func (in *Interp) txOpen() bool { return in.dbs.tx != nil }
+// txOpen diz se alguma transação está aberta (Db.begin sem commit).
+func (in *Interp) txOpen() bool {
+	for _, h := range in.dbList {
+		if h.tx != nil {
+			return true
+		}
+	}
+	return false
+}
 
+// txSnapshot: os bancos que têm transação aberta agora.
+func (in *Interp) txSnapshot() map[*dbHandle]bool {
+	m := map[*dbHandle]bool{}
+	for _, h := range in.dbList {
+		if h.tx != nil {
+			m[h] = true
+		}
+	}
+	return m
+}
+
+// txRollbackSince desfaz as transações abertas depois do snapshot (o que um promise que falhou abriu).
+func (in *Interp) txRollbackSince(before map[*dbHandle]bool) {
+	for _, h := range in.dbList {
+		if h.tx != nil && !before[h] {
+			h.tx.Rollback()
+			h.tx = nil
+		}
+	}
+}
+
+// closeTx desfaz as transações esquecidas abertas (fim da página ou erro).
 func (in *Interp) closeTx() {
-	if in.dbs.tx != nil {
-		in.dbs.tx.Rollback()
-		in.dbs.tx = nil
+	for _, h := range in.dbList {
+		if h.tx != nil {
+			h.tx.Rollback()
+			h.tx = nil
+		}
 	}
 }
 
@@ -131,11 +226,11 @@ func dbDateFor(kind string, v any) any {
 	return v
 }
 
-func (in *Interp) dbDate(v any) any { return dbDateFor(in.dbs.kind, v) }
+func (h *dbHandle) date(v any) any { return dbDateFor(h.kind, v) }
 
-func (in *Interp) dbArgs(params []any) []any {
+func (h *dbHandle) args(params []any) []any {
 	for i, v := range params {
-		params[i] = in.dbDate(v)
+		params[i] = h.date(v)
 	}
 	return params
 }
@@ -188,11 +283,11 @@ func dbValue(v any) any {
 	return v
 }
 
-func (in *Interp) dbRows(a []any, fn string, line int, limit int) []*Map {
-	q, params := dbSQL(a, fn, line), in.dbArgs(dbParams(a, 1, fn, line))
+func (in *Interp) dbRows(h *dbHandle, a []any, fn string, line int, limit int) []*Map {
+	q, params := dbSQL(a, fn, line), h.args(dbParams(a, 1, fn, line))
 	ctx, cancel := context.WithTimeout(context.Background(), dbQueryLimit)
 	defer cancel()
-	rows, err := in.runner(fn, line).QueryContext(ctx, in.sqlFor(q), params...)
+	rows, err := h.runner().QueryContext(ctx, h.sqlFor(q), params...)
 	if err != nil {
 		dbFail(fn, line, err)
 	}
@@ -235,9 +330,7 @@ func init() {
 				if err != nil {
 					fail(line, "Db.open: %s", redact(err.Error(), name))
 				}
-				in.closeTx()
-				in.dbs.db, in.dbs.kind = db, kind
-				return nil
+				return in.newHandle(db, kind, name)
 			}
 			if !strings.HasSuffix(name, ".db") && !strings.HasSuffix(name, ".sqlite") {
 				fail(line, "Db.open: o arquivo precisa terminar em .db ou .sqlite")
@@ -253,15 +346,26 @@ func init() {
 			if err != nil {
 				dbFail("Db.open", line, err)
 			}
-			in.closeTx()
-			in.dbs.db, in.dbs.kind = db, kindSQLite
+			return in.newHandle(db, kindSQLite, name)
+		}},
+		"close": {-1, func(in *Interp, env *Env, line int, a []any) any {
+			h, rest := in.pick(a, "Db.close", line, false)
+			if len(rest) > 0 {
+				fail(line, "Db.close espera só o banco")
+			}
+			if h.tx != nil {
+				h.tx.Rollback()
+				h.tx = nil
+			}
+			h.closed = true
 			return nil
 		}},
 		"exec": {-1, func(in *Interp, env *Env, line int, a []any) any {
-			q, params := dbSQL(a, "Db.exec", line), in.dbArgs(dbParams(a, 1, "Db.exec", line))
+			h, a := in.pick(a, "Db.exec", line, true)
+			q, params := dbSQL(a, "Db.exec", line), h.args(dbParams(a, 1, "Db.exec", line))
 			ctx, cancel := context.WithTimeout(context.Background(), dbQueryLimit)
 			defer cancel()
-			res, err := in.runner("Db.exec", line).ExecContext(ctx, in.sqlFor(q), params...)
+			res, err := h.runner().ExecContext(ctx, h.sqlFor(q), params...)
 			if err != nil {
 				dbFail("Db.exec", line, err)
 			}
@@ -276,7 +380,8 @@ func init() {
 			return m
 		}},
 		"query": {-1, func(in *Interp, env *Env, line int, a []any) any {
-			rows := in.dbRows(a, "Db.query", line, dbMaxRows)
+			h, a := in.pick(a, "Db.query", line, true)
+			rows := in.dbRows(h, a, "Db.query", line, dbMaxRows)
 			arr := &Array{Items: make([]any, len(rows))}
 			for i, r := range rows {
 				arr.Items[i] = r
@@ -284,45 +389,79 @@ func init() {
 			return arr
 		}},
 		"one": {-1, func(in *Interp, env *Env, line int, a []any) any {
-			rows := in.dbRows(a, "Db.one", line, 1)
+			h, a := in.pick(a, "Db.one", line, true)
+			rows := in.dbRows(h, a, "Db.one", line, 1)
 			if len(rows) == 0 {
 				return nil
 			}
 			return rows[0]
 		}},
-		"begin": {0, func(in *Interp, env *Env, line int, a []any) any {
-			if in.dbs.db == nil {
-				fail(line, "Db.begin: abra o banco antes com Db.open:\"arquivo.db\"")
+		"begin": {-1, func(in *Interp, env *Env, line int, a []any) any {
+			h, rest := in.pick(a, "Db.begin", line, false)
+			if len(rest) > 0 {
+				fail(line, "Db.begin espera só o banco (ou nada, no jeito antigo)")
 			}
-			if in.dbs.tx != nil {
+			if h.tx != nil {
 				fail(line, "Db.begin: já existe uma transação aberta")
 			}
-			tx, err := in.dbs.db.BeginTx(context.Background(), nil)
+			tx, err := h.db.BeginTx(context.Background(), nil)
 			if err != nil {
 				dbFail("Db.begin", line, err)
 			}
-			in.dbs.tx = tx
+			h.tx = tx
 			return nil
 		}},
-		"commit": {0, func(in *Interp, env *Env, line int, a []any) any {
-			if in.dbs.tx == nil {
+		"commit": {-1, func(in *Interp, env *Env, line int, a []any) any {
+			h, rest := in.pick(a, "Db.commit", line, false)
+			if len(rest) > 0 {
+				fail(line, "Db.commit espera só o banco (ou nada, no jeito antigo)")
+			}
+			if h.tx == nil {
 				fail(line, "Db.commit: não há transação aberta")
 			}
-			tx := in.dbs.tx
-			in.dbs.tx = nil
+			tx := h.tx
+			h.tx = nil
 			if err := tx.Commit(); err != nil {
 				dbFail("Db.commit", line, err)
 			}
 			return nil
 		}},
-		"rollback": {0, func(in *Interp, env *Env, line int, a []any) any {
-			if in.dbs.tx == nil {
+		"rollback": {-1, func(in *Interp, env *Env, line int, a []any) any {
+			h, rest := in.pick(a, "Db.rollback", line, false)
+			if len(rest) > 0 {
+				fail(line, "Db.rollback espera só o banco (ou nada, no jeito antigo)")
+			}
+			if h.tx == nil {
 				fail(line, "Db.rollback: não há transação aberta")
 			}
-			tx := in.dbs.tx
-			in.dbs.tx = nil
+			tx := h.tx
+			h.tx = nil
 			tx.Rollback()
 			return nil
 		}},
 	}
+}
+
+// legacyOpen: Db.open como instrução solta (resultado descartado) é o jeito antigo: o banco vira o padrão
+// da execução e a transação do padrão anterior é desfeita, como sempre foi. Com var db = Db.open:... (modo
+// novo) nada disso acontece.
+func (in *Interp) legacyOpen(v any, line int) any {
+	h, ok := v.(*dbHandle)
+	if !ok {
+		return v
+	}
+	if dbStrict {
+		failc(line, codeDBGlobalGone, "Db.open solto (modo -db-strict): guarde o banco, var db = Db.open:... e passe-o às chamadas (Db.query:db:sql)")
+	}
+	if prev := in.dbDefault; prev != nil {
+		if in.promOuter[prev] {
+			fail(line, "'Db.open': há uma transação aberta (Db.begin) fora do promise; use o Db antes do begin ou depois do commit")
+		}
+		if prev.tx != nil {
+			prev.tx.Rollback()
+			prev.tx = nil
+		}
+	}
+	in.dbDefault = h
+	return nil
 }

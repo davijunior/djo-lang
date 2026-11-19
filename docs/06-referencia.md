@@ -152,7 +152,7 @@ Porta serial para sensores e placas. Veja [Hardware](08-iot.md).
 
 ## Db
 
-Veja [Banco de dados](05-banco.md). `Db.page:` pagina uma consulta.
+Veja [Banco de dados](05-banco.md). `var db = Db.open:...` devolve o banco, passado como 1º argumento (`Db.query:db:sql`); o jeito antigo (sem o banco) está obsoleto. `Db.page:` pagina uma consulta.
 
 ## Page
 

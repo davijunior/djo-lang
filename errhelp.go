@@ -27,6 +27,11 @@ const (
 	codeNilIndex       = "nil_index"
 	codeSQLNil         = "sql_nil_literal"
 	codeBoosterFn      = "booster_function"
+	codeDBFirstArg     = "db_first_arg"
+	codeDBGlobalGone   = "db_global_removed"
+	codeDBStale        = "db_stale"
+	codeDBClosed       = "db_closed"
+	codeDBJobArg       = "db_job_arg"
 )
 
 // editDistance: distância de edição com troca de letras vizinhas (nmoe -> nome vale 1).

@@ -6,7 +6,15 @@ package main
 
 const hasDB = false
 
-type dbState struct{}
+type dbHandle struct{}
+
+func (h *dbHandle) String() string { return "<Db>" }
+
+func (in *Interp) txSnapshot() map[*dbHandle]bool { return nil }
+
+func (in *Interp) txRollbackSince(map[*dbHandle]bool) {}
+
+func (in *Interp) legacyOpen(v any, line int) any { return v }
 
 func (in *Interp) closeTx() {}
 
@@ -20,7 +28,7 @@ func init() {
 		return nil
 	}}
 	natives["Db"] = map[string]builtin{}
-	for _, n := range []string{"open", "exec", "query", "one", "page", "begin", "commit", "rollback"} {
+	for _, n := range []string{"open", "exec", "query", "one", "page", "begin", "commit", "rollback", "close"} {
 		natives["Db"][n] = off
 	}
 }
