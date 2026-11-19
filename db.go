@@ -94,9 +94,6 @@ func dbLabel(kind, name string) string {
 	return kind
 }
 
-// dbStrict (djo serve/spec -db-strict, DJO_DB_STRICT=1): o jeito antigo, sem handle, vira erro.
-var dbStrict bool
-
 func (in *Interp) newHandle(db *sql.DB, kind, name string) *dbHandle {
 	h := &dbHandle{db: db, kind: kind, label: dbLabel(kind, name), owner: in}
 	in.dbList = append(in.dbList, h)
