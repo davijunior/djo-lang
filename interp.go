@@ -448,6 +448,17 @@ func (in *Interp) eval(e Expr, env *Env) any {
 		return n.Val
 	case *StrLit:
 		return n.Val
+	case *StrInterp:
+		var sb strings.Builder
+		for _, part := range n.Parts {
+			v := in.eval(part, env)
+			if str, ok := v.(string); ok {
+				sb.WriteString(str)
+			} else {
+				sb.WriteString(format(v))
+			}
+		}
+		return sb.String()
 	case *BoolLit:
 		return n.Val
 	case *NilLit:

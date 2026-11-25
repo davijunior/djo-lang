@@ -75,6 +75,9 @@ func describe(t Token) string {
 	if t.Kind == EOF {
 		return "fim do arquivo"
 	}
+	if t.Kind == TEMPLATE {
+		return "um texto com crase"
+	}
 	return fmt.Sprintf("'%s'", t.Text)
 }
 
@@ -738,7 +741,7 @@ func (p *Parser) startsArg() bool {
 		return false
 	}
 	switch t.Kind {
-	case INT, FLOAT, STRING, IDENT, KwTrue, KwFalse, KwNil, LParen, LBrack, LBrace, Minus, Dot:
+	case INT, FLOAT, STRING, TEMPLATE, IDENT, KwTrue, KwFalse, KwNil, LParen, LBrack, LBrace, Minus, Dot:
 		return true
 	}
 	return false
@@ -761,6 +764,8 @@ func (p *Parser) parsePrimary() Expr {
 		return &FloatLit{v}
 	case STRING:
 		return &StrLit{t.Text}
+	case TEMPLATE:
+		return p.parseTemplateText(t)
 	case KwTrue:
 		return &BoolLit{true}
 	case KwFalse:
@@ -784,6 +789,10 @@ func (p *Parser) parsePrimary() Expr {
 		if n := p.peek(); n.Kind == STRING && !n.First {
 			p.next()
 			return &Input{&StrLit{n.Text}}
+		}
+		if n := p.peek(); n.Kind == TEMPLATE && !n.First {
+			p.next()
+			return &Input{p.parseTemplateText(n)}
 		}
 		return &Input{}
 	case LBrack:
@@ -869,4 +878,34 @@ func (p *Parser) parseCallArgs() []Expr {
 		}
 		return args
 	}
+}
+
+// parseTemplateText monta o nó Interp de um texto com crase: cada {expr} é
+// lida por um parser próprio, com as linhas ajustadas para o arquivo.
+func (p *Parser) parseTemplateText(t Token) Expr {
+	n := &StrInterp{Line: t.Line}
+	for _, part := range t.Parts {
+		if !part.IsExpr {
+			n.Parts = append(n.Parts, &StrLit{part.Lit})
+			continue
+		}
+		toks, err := Lex(part.Src)
+		if err != nil {
+			if de, ok := err.(*djoError); ok {
+				de.Line += part.Line - 1
+				panic(de)
+			}
+			panic(err)
+		}
+		for i := range toks {
+			toks[i].Line += part.Line - 1
+		}
+		sub := &Parser{toks: toks, tpl: p.tpl}
+		e := sub.parseExpr()
+		if x := sub.peek(); x.Kind != EOF {
+			fail(x.Line, "no texto com crase, depois da expressão {%s} sobrou %s", strings.TrimSpace(part.Src), describe(x))
+		}
+		n.Parts = append(n.Parts, e)
+	}
+	return n
 }

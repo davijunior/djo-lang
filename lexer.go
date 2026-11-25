@@ -14,6 +14,7 @@ const (
 	INT
 	FLOAT
 	STRING
+	TEMPLATE // texto com crase: `oi {nome}`
 
 	// palavras-chave
 	KwF
@@ -116,7 +117,85 @@ type Token struct {
 	Text  string
 	Line  int
 	Col   int
-	First bool // primeiro token da linha
+	First bool      // primeiro token da linha
+	Parts []TplPart // só em TEMPLATE
+}
+
+// TplPart é um pedaço de um texto com crase: um trecho literal ou o código
+// de uma expressão entre chaves (Line/Col: onde o código começa).
+type TplPart struct {
+	Lit    string
+	Src    string
+	IsExpr bool
+	Line   int
+	Col    int
+}
+
+// skipStr: i aponta para o caractere depois da aspa de abertura; devolve o
+// índice depois da aspa de fechamento, ou -1.
+func skipStr(rs []rune, i int) int {
+	for i < len(rs) {
+		switch rs[i] {
+		case '\\':
+			i += 2
+			continue
+		case '"':
+			return i + 1
+		}
+		i++
+	}
+	return -1
+}
+
+// skipExpr: i aponta para o caractere depois de '{'; devolve o índice do '}'
+// que o fecha (contando chaves e pulando textos), ou -1.
+func skipExpr(rs []rune, i int) int {
+	depth := 1
+	for i < len(rs) {
+		switch rs[i] {
+		case '"':
+			if i = skipStr(rs, i+1); i < 0 {
+				return -1
+			}
+			continue
+		case '`':
+			if i = skipTpl(rs, i+1); i < 0 {
+				return -1
+			}
+			continue
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+		i++
+	}
+	return -1
+}
+
+// skipTpl: i aponta para depois da crase de abertura; devolve o índice depois
+// da crase de fechamento, ou -1.
+func skipTpl(rs []rune, i int) int {
+	for i < len(rs) {
+		switch rs[i] {
+		case '\\':
+			i += 2
+			continue
+		case '`':
+			return i + 1
+		case '{':
+			j := skipExpr(rs, i+1)
+			if j < 0 {
+				return -1
+			}
+			i = j
+		}
+		i++
+	}
+	return -1
 }
 
 func Lex(src string) ([]Token, error) {
@@ -217,6 +296,69 @@ func Lex(src string) ([]Token, error) {
 				return nil, &djoError{Line: l, Msg: "string sem fechar"}
 			}
 			push(STRING, sb.String(), l, c, f)
+
+		case r == '`':
+			adv()
+			var parts []TplPart
+			var sb strings.Builder
+			flush := func() {
+				if sb.Len() > 0 {
+					parts = append(parts, TplPart{Lit: sb.String()})
+					sb.Reset()
+				}
+			}
+			closed := false
+			for i < len(rs) {
+				ch := adv()
+				if ch == '`' {
+					closed = true
+					break
+				}
+				if ch == '\\' {
+					if i >= len(rs) {
+						break
+					}
+					e := adv()
+					switch e {
+					case 'n':
+						sb.WriteRune('\n')
+					case 't':
+						sb.WriteRune('\t')
+					case '"', '`', '{', '}':
+						sb.WriteRune(e)
+					case '\\':
+						sb.WriteRune('\\')
+					default:
+						return nil, &djoError{Line: line, Code: codeInvalidEscape, Msg: fmt.Sprintf("escape inválido '\\%c' no texto com crase (os válidos são %s)", e, validEscapesTpl)}
+					}
+					continue
+				}
+				if ch == '{' {
+					sl, sc := line, col
+					j := skipExpr(rs, i)
+					if j < 0 {
+						return nil, &djoError{Line: sl, Code: codeInterpUnclosed, Msg: "'{' sem '}' no texto com crase (para escrever uma chave literal use \\{)"}
+					}
+					src := string(rs[i:j])
+					if strings.TrimSpace(src) == "" {
+						return nil, &djoError{Line: sl, Code: codeInterpEmpty, Msg: "'{}' vazio no texto com crase (ponha uma expressão, ou \\{ \\} para chaves literais)"}
+					}
+					flush()
+					for i < j {
+						adv()
+					}
+					adv() // o '}'
+					parts = append(parts, TplPart{Src: src, IsExpr: true, Line: sl, Col: sc})
+					continue
+				}
+				sb.WriteRune(ch)
+			}
+			if !closed {
+				return nil, &djoError{Line: l, Msg: "texto com crase sem fechar"}
+			}
+			flush()
+			toks = append(toks, Token{Kind: TEMPLATE, Line: l, Col: c, First: f, Parts: parts})
+			first = false
 
 		default:
 			two := ""
