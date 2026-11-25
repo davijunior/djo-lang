@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -104,23 +105,39 @@ func runFile(path string) int {
 	return 0
 }
 
-// REPL: uma linha por vez; começando com 'f', 'while', 'until', 'if' ou 'match', lê até uma linha em branco.
+// REPL: uma linha por vez; começando com 'f', 'while', 'until', 'if' ou 'match', lê o bloco até uma linha em
+// branco ou até uma linha sem recuo que não continue o bloco (veja blockContinues).
 func repl() {
 	in := NewInterp(os.Stdout)
 	in.Echo = true
-	fmt.Println("djo — digite código, ctrl+d para sair")
+	replRun(in, os.Stdout)
+}
+
+func replRun(in *Interp, w io.Writer) {
+	fmt.Fprintln(w, "djo — digite código, ctrl+d para sair")
+	pending, havePending := "", false // a linha sem recuo que encerrou o bloco anterior já é a próxima entrada
 	for {
-		fmt.Print("> ")
-		src, ok := in.readLine()
-		if !ok {
-			fmt.Println()
-			return
+		var src string
+		if havePending {
+			src, havePending = pending, false
+		} else {
+			fmt.Fprint(w, "> ")
+			line, ok := in.readLine()
+			if !ok {
+				fmt.Fprintln(w)
+				return
+			}
+			src = line
 		}
 		if multiline(src) {
 			for {
-				fmt.Print("… ")
+				fmt.Fprint(w, "… ")
 				line, ok := in.readLine()
 				if !ok || strings.TrimSpace(line) == "" {
+					break
+				}
+				if !blockContinues(src, line) {
+					pending, havePending = line, true
 					break
 				}
 				src += "\n" + line
@@ -131,9 +148,57 @@ func repl() {
 			err = in.Run(prog)
 		}
 		if err != nil {
-			fmt.Println(err)
+			fmt.Fprintln(w, err)
 		}
 	}
+}
+
+// blockContinues diz se a linha digitada continua o bloco em andamento. Uma linha com recuo continua; uma sem
+// recuo encerra o bloco (e vira a próxima entrada), exceto dentro de chaves abertas, em '}' e nas palavras que
+// continuam um bloco no mesmo nível (elif, else, success, error, finally).
+func blockContinues(src, line string) bool {
+	if line[0] == ' ' || line[0] == '\t' || line[0] == '}' {
+		return true
+	}
+	if braceDepth(src) > 0 {
+		return true
+	}
+	word := line
+	if i := strings.IndexFunc(line, func(r rune) bool { return !(r >= 'a' && r <= 'z') }); i >= 0 {
+		word = line[:i]
+	}
+	switch word {
+	case "elif", "else", "success", "error", "finally":
+		return true
+	}
+	return false
+}
+
+// braceDepth conta as chaves ainda abertas em src, ignorando textos entre aspas e comentários //.
+func braceDepth(src string) int {
+	depth, inStr := 0, false
+	for i := 0; i < len(src); i++ {
+		c := src[i]
+		switch {
+		case inStr:
+			if c == '\\' {
+				i++
+			} else if c == '"' {
+				inStr = false
+			}
+		case c == '"':
+			inStr = true
+		case c == '/' && i+1 < len(src) && src[i+1] == '/':
+			for i < len(src) && src[i] != '\n' {
+				i++
+			}
+		case c == '{':
+			depth++
+		case c == '}':
+			depth--
+		}
+	}
+	return depth
 }
 
 func multiline(src string) bool {
