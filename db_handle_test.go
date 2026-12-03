@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"strings"
 	"sync"
@@ -318,5 +319,56 @@ Db.exec:a:"INSERT INTO c VALUES (1)"
 	// arquivos diferentes não se atrapalham (já coberto), e dois handles sem transação convivem
 	if _, err := runHandle(t, pre+"Db.rollback:a\nprint len:(Db.query:b:\"SELECT * FROM c\")"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Se o Rollback do fim da execução falhar, deixa um aviso (sem senha) e NÃO falha a execução nem escreve
+// na saída do programa; "transação já terminada" não avisa.
+func TestDbHandleRollbackComErroAvisa(t *testing.T) {
+	var avisos []string
+	oldRB, oldW := dbRollback, dbWarn
+	t.Cleanup(func() { dbRollback, dbWarn = oldRB, oldW })
+	dbWarn = func(m string) { avisos = append(avisos, m) }
+
+	// 1) execução que esquece a transação aberta, com o rollback falhando
+	dbRollback = func(tx *sql.Tx) error { tx.Rollback(); return errors.New("driver: bad connection") }
+	out, err := runHandle(t, `var a = Db.open:"rb.db"
+Db.exec:a:"CREATE TABLE IF NOT EXISTS c(id INTEGER)"
+Db.begin:a
+Db.exec:a:"INSERT INTO c VALUES (1)"
+print "fim"`)
+	if err != nil || out != "fim\n" {
+		t.Fatalf("a execução não pode falhar nem mudar a saída: %q %v", out, err)
+	}
+	if len(avisos) != 1 || !strings.Contains(avisos[0], "bad connection") || !strings.Contains(avisos[0], "<Db sqlite rb.db>") {
+		t.Fatalf("esperava 1 aviso com a causa e o banco: %q", avisos)
+	}
+
+	// 2) a senha nunca aparece no aviso
+	avisos = nil
+	h := &dbHandle{kind: kindPostgres, label: "postgres host/banco", secret: "postgres://app:s3nh4-secreta@host/banco"}
+	h.tx = &sql.Tx{}
+	dbRollback = func(*sql.Tx) error { return errors.New("write tcp: s3nh4-secreta falhou") }
+	h.rollbackQuiet("fim da execução")
+	if len(avisos) != 1 || strings.Contains(avisos[0], "s3nh4-secreta") || !strings.Contains(avisos[0], "***") || h.tx != nil {
+		t.Fatalf("senha vazou ou tx não zerada: %q tx=%v", avisos, h.tx)
+	}
+
+	// 3) transação já terminada (ErrTxDone) não é motivo de aviso
+	avisos = nil
+	h.tx = &sql.Tx{}
+	dbRollback = func(*sql.Tx) error { return sql.ErrTxDone }
+	h.rollbackQuiet("fim da execução")
+	if len(avisos) != 0 {
+		t.Fatalf("ErrTxDone não deve avisar: %q", avisos)
+	}
+
+	// 4) rollback normal: nada de aviso
+	dbRollback = oldRB
+	if _, err := runHandle(t, `var a = Db.open:"rb.db"
+Db.exec:a:"CREATE TABLE IF NOT EXISTS c(id INTEGER)"
+Db.begin:a
+Db.exec:a:"INSERT INTO c VALUES (2)"`); err != nil || len(avisos) != 0 {
+		t.Fatalf("rollback normal: %v avisos=%q", err, avisos)
 	}
 }

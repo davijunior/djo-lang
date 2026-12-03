@@ -6,6 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"strings"
@@ -80,6 +82,7 @@ type dbHandle struct {
 	label  string // para print: sem usuário nem senha
 	owner  *Interp
 	closed bool
+	secret string // endereço completo (com a senha), só para tirar a senha de mensagens; nunca é mostrado
 }
 
 func (h *dbHandle) String() string { return "<Db " + h.label + ">" }
@@ -95,8 +98,8 @@ func dbLabel(kind, name string) string {
 	return kind
 }
 
-func (in *Interp) newHandle(db *sql.DB, kind, name string) *dbHandle {
-	h := &dbHandle{db: db, kind: kind, label: dbLabel(kind, name), owner: in}
+func (in *Interp) newHandle(db *sql.DB, kind, name, secret string) *dbHandle {
+	h := &dbHandle{db: db, kind: kind, label: dbLabel(kind, name), owner: in, secret: secret}
 	in.dbList = append(in.dbList, h)
 	return h
 }
@@ -223,8 +226,7 @@ func (in *Interp) txSnapshot() map[*dbHandle]bool {
 func (in *Interp) txRollbackSince(before map[*dbHandle]bool) {
 	for _, h := range in.dbList {
 		if h.tx != nil && !before[h] {
-			h.tx.Rollback()
-			h.tx = nil
+			h.rollbackQuiet("promise que falhou")
 		}
 	}
 }
@@ -233,9 +235,28 @@ func (in *Interp) txRollbackSince(before map[*dbHandle]bool) {
 func (in *Interp) closeTx() {
 	for _, h := range in.dbList {
 		if h.tx != nil {
-			h.tx.Rollback()
-			h.tx = nil
+			h.rollbackQuiet("fim da execução")
 		}
+	}
+}
+
+// dbRollback e dbWarn são pontos de troca para os testes.
+var (
+	dbRollback = func(tx *sql.Tx) error { return tx.Rollback() }
+	dbWarn     = func(msg string) { log.Printf("djo: aviso: %s", msg) }
+)
+
+// rollbackQuiet desfaz a transação do handle sem nunca falhar a execução. Se o Rollback der erro (que
+// não seja "já terminou"), deixa um aviso no log do servidor (stderr), sem senha, para o diagnóstico: uma
+// transação que não se desfaz segura locks no servidor até a conexão morrer. Não escreve na saída do programa.
+func (h *dbHandle) rollbackQuiet(onde string) {
+	tx := h.tx
+	h.tx = nil
+	if tx == nil {
+		return
+	}
+	if err := dbRollback(tx); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		dbWarn(fmt.Sprintf("%s: o rollback da transação aberta de <Db %s> falhou: %s", onde, h.label, redact(err.Error(), h.secret)))
 	}
 }
 
@@ -367,7 +388,8 @@ func init() {
 				if err != nil {
 					fail(line, "Db.open: %s", redact(err.Error(), name))
 				}
-				return in.newHandle(db, kind, name)
+				full, _ := expandEnv(name)
+				return in.newHandle(db, kind, name, full)
 			}
 			if !strings.HasSuffix(name, ".db") && !strings.HasSuffix(name, ".sqlite") {
 				fail(line, "Db.open: o arquivo precisa terminar em .db ou .sqlite")
@@ -383,7 +405,7 @@ func init() {
 			if err != nil {
 				dbFail("Db.open", line, err)
 			}
-			return in.newHandle(db, kindSQLite, name)
+			return in.newHandle(db, kindSQLite, name, "")
 		}},
 		"close": {-1, func(in *Interp, env *Env, line int, a []any) any {
 			h, rest := in.pick(a, "Db.close", line, false)
