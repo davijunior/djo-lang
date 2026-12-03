@@ -37,7 +37,7 @@ Db.commit:db
 
 `Db.open:"x.db"` **como instrução solta** (sem `var`) continua funcionando como sempre: define o banco **padrão** da execução, e `Db.query:sql`, `Db.begin:` etc. usam esse; um novo `Db.open:` solto troca o padrão e **desfaz** a transação do anterior. **Atenção:** `var db = Db.open:...` **não** define o banco padrão; misturar `var db = Db.open:...` com `Db.query:sql` (sem o banco) dá o erro *abra o banco antes*. Escolha um jeito por arquivo.
 
-O jeito antigo está **obsoleto** e será removido na v0.13. Para provar que um projeto não usa mais, rode com `-db-strict` (`djo serve -db-strict`, `djo spec -db-strict` ou `DJO_DB_STRICT=1`): `Db.query:sql` sem o banco e `Db.open:` solto viram o erro `db_global_removed`.
+O jeito antigo está **obsoleto** e será removido na v0.13. Para provar que um projeto não usa mais, rode com `-db-strict` (`djo serve -db-strict`, `djo spec -db-strict` ou `DJO_DB_STRICT=1`): `Db.query:sql` sem o banco e `Db.open:` solto viram o erro `db_global_removed`. **Só vale em `serve` e `spec`**: num script (`djo arquivo.djo`) nem a flag nem a variável têm efeito, então teste o projeto pelos specs.
 
 ## Funções
 
