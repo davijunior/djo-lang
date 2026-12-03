@@ -78,8 +78,9 @@ O endereço é `postgres://usuario:senha@servidor:porta/banco` (ou `postgresql:/
 - **Conexões.** Cada endereço tem um pool de até 10 conexões, reaproveitado entre as páginas. Uma
   transação usa uma conexão só até o `commit` ou o `rollback`. Os limites de 10 s por consulta e de 100
   mil linhas valem aqui também.
-- **A mesma `Db.open:` por página.** Pode ficar numa função do `core/`. Uma página pode abrir um banco
-  depois do outro, e vale o último aberto.
+- **A mesma `Db.open:` por página.** Pode ficar numa função do `core/`. Com `var db = Db.open:...` cada
+  banco é um valor próprio e nenhum sobrescreve o outro. Só no jeito antigo (`Db.open:` solta, sem `var`)
+  vale o último aberto.
 
 ## O que muda entre os bancos
 
