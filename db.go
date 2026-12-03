@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/url"
 	"os"
 	"strings"
@@ -117,6 +118,9 @@ func (in *Interp) pick(a []any, fn string, line int, sqlFirst bool) (*dbHandle, 
 			if in.promOuter[x] {
 				fail(line, "'%s': há uma transação aberta (Db.begin) fora do promise; use o Db antes do begin ou depois do commit", fn)
 			}
+			if fn != "Db.close" && fn != "Db.rollback" && fn != "Db.commit" {
+				in.sameFileTx(x, fn, line)
+			}
 			return x, a[1:]
 		case string:
 			if !sqlFirst {
@@ -159,6 +163,39 @@ func (h *dbHandle) runner() dbRunner {
 		return h.tx
 	}
 	return h.db
+}
+
+// sameFileTx: no SQLite há uma conexão só por arquivo (dbConns), então dois handles do MESMO arquivo
+// não têm transações independentes: com uma aberta em um, o outro esperaria para sempre. Falha na hora,
+// com a causa, em vez de travar até o prazo.
+func (in *Interp) sameFileTx(h *dbHandle, fn string, line int) {
+	if h.kind != kindSQLite || h.tx != nil {
+		return
+	}
+	for _, o := range in.dbList {
+		if o != h && o.tx != nil && o.db == h.db && !o.closed {
+			failc(line, codeDBSameFile, "%s: outro banco aberto deste mesmo arquivo tem uma transação aberta; dois handles no mesmo arquivo SQLite não têm transações independentes (use um só handle, ou termine a transação com Db.commit/Db.rollback antes)", fn)
+		}
+	}
+}
+
+// beginTx abre a transação com prazo para conseguir a conexão (o contexto vive até o commit/rollback,
+// então não dá para cancelá-lo ao voltar: um temporizador o cancela só se a espera estourar).
+func beginTx(db *sql.DB) (*sql.Tx, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t := time.AfterFunc(dbQueryLimit, cancel)
+	tx, err := db.BeginTx(ctx, nil)
+	if !t.Stop() { // o prazo estourou
+		if tx != nil {
+			tx.Rollback()
+		}
+		cancel()
+		return nil, context.DeadlineExceeded
+	}
+	if err != nil {
+		cancel()
+	}
+	return tx, err
 }
 
 // txOpen diz se alguma transação está aberta (Db.begin sem commit).
@@ -266,6 +303,9 @@ func dbSQL(a []any, fn string, line int) string {
 func dbFail(fn string, line int, err error) {
 	if strings.Contains(err.Error(), "no such column: nil") {
 		failc(line, codeSQLNil, "%s: %v (em SQL o vazio é null, não nil; para passar nil use um parâmetro: Db.exec:\"... values (?)\":[nil])", fn, err)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		fail(line, "%s: passou do prazo de %v esperando o banco (uma transação aberta, aqui ou em outra requisição, segura a conexão do arquivo?)", fn, dbQueryLimit)
 	}
 	fail(line, "%s: %v", fn, err)
 }
@@ -401,7 +441,7 @@ func init() {
 			if h.tx != nil {
 				fail(line, "Db.begin: já existe uma transação aberta")
 			}
-			tx, err := h.db.BeginTx(context.Background(), nil)
+			tx, err := beginTx(h.db)
 			if err != nil {
 				dbFail("Db.begin", line, err)
 			}

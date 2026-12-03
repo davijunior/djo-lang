@@ -31,6 +31,7 @@ const (
 	codeDBGlobalGone   = "db_global_removed"
 	codeDBStale        = "db_stale"
 	codeDBClosed       = "db_closed"
+	codeDBSameFile     = "db_same_file"
 	codeDBJobArg       = "db_job_arg"
 )
 

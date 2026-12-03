@@ -26,6 +26,7 @@ Db.commit:db
 ```
 
 - Cada banco tem a **sua** transação: `Db.begin:db`, `Db.commit:db` e `Db.rollback:db` não afetam os outros. Uma transação **entre dois bancos não é atômica**.
+- **Atenção, SQLite:** dois `Db.open` do **mesmo arquivo** dividem uma conexão só, então **não têm transações independentes**. Com `Db.begin` aberto em um deles, usar o outro dá o erro `db_same_file` na hora (e `Db.begin` esperaria para sempre). Use **um** valor por arquivo, ou termine a transação (`Db.commit`/`Db.rollback`) antes. Arquivos diferentes não têm esse limite, nem PostgreSQL e MySQL.
 - O banco é um valor comum: vai em variável, em campo de `struct` (`db[Db]`), em mapa e em `params[d[Db]]`. Não serializa: `Json.encode`, `Job.run` e a sessão o recusam (`Job.run`: *um Db não vai num job; abra o banco dentro do job*, `code` `db_job_arg`).
 - `print db` mostra `<Db sqlite site.db>` ou `<Db postgres servidor:5432/banco>`, **sem usuário nem senha**.
 - Vale **só na execução que o abriu** (página, job, spec): usar o valor em outra execução é o erro `db_stale`; abra o banco dentro da função do job. `Db.close:db` desfaz a transação e fecha o valor (`db_closed` se usar depois); é opcional, o fim da execução também desfaz transações esquecidas.

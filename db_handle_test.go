@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func runHandle(t *testing.T, src string) (string, error) {
@@ -282,5 +283,40 @@ func TestDbHandleNaoMostraSegredo(t *testing.T) {
 	}
 	if l := dbLabel(kindMySQL, "mysql://%zz"); l != kindMySQL {
 		t.Errorf("%q", l)
+	}
+}
+
+// Dois handles do MESMO arquivo SQLite dividem a única conexão: com transação em um, o outro falha na
+// hora, com a causa (antes: Db.begin travava para sempre e Db.query esperava 10 s).
+func TestDbHandleMesmoArquivoSQLite(t *testing.T) {
+	pre := `var a = Db.open:"x.db"
+var b = Db.open:"x.db"
+Db.exec:a:"CREATE TABLE IF NOT EXISTS c(id INTEGER)"
+Db.begin:a
+Db.exec:a:"INSERT INTO c VALUES (1)"
+`
+	for _, fn := range []string{`Db.begin:b`, `Db.query:b:"SELECT * FROM c"`, `Db.exec:b:"INSERT INTO c VALUES (2)"`, `Db.one:b:"SELECT 1"`, `Db.page:b:"SELECT * FROM c ORDER BY id"`} {
+		t.Run(fn, func(t *testing.T) {
+			done := make(chan error, 1)
+			go func() { _, err := runHandle(t, pre+fn); done <- err }()
+			select {
+			case err := <-done:
+				wantCode(t, err, "db_same_file")
+				if !strings.Contains(err.Error(), "mesmo arquivo") {
+					t.Fatalf("a mensagem deve dizer a causa: %v", err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("travou: devia falhar na hora")
+			}
+		})
+	}
+	// terminada a transação, o outro handle volta a funcionar; commit/rollback/close nunca são barrados
+	out, err := runHandle(t, pre+"Db.commit:a\nDb.begin:b\nDb.exec:b:\"INSERT INTO c VALUES (3)\"\nDb.rollback:b\nprint len:(Db.query:b:\"SELECT * FROM c\")")
+	if err != nil || strings.TrimSpace(out) != "1" {
+		t.Fatalf("depois do commit: %q %v", out, err)
+	}
+	// arquivos diferentes não se atrapalham (já coberto), e dois handles sem transação convivem
+	if _, err := runHandle(t, pre+"Db.rollback:a\nprint len:(Db.query:b:\"SELECT * FROM c\")"); err != nil {
+		t.Fatal(err)
 	}
 }
