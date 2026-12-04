@@ -224,6 +224,8 @@ func jobData(v any, depth, line int) {
 	}
 	switch x := v.(type) {
 	case nil, bool, int64, float64, string, Date, DateTime:
+	case *dbHandle:
+		failc(line, codeDBJobArg, "Job.run: um Db não vai num job; abra o banco dentro do job (var db = Db.open:...)")
 	case *Array:
 		for _, it := range x.Items {
 			jobData(it, depth+1, line)

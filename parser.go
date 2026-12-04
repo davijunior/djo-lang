@@ -16,7 +16,7 @@ type Parser struct {
 	noReturn bool
 }
 
-var validTypes = map[string]bool{"Map": true, "Int": true, "Float": true, "String": true, "Bool": true, "Arr": true, "Any": true, "Date": true, "DateTime": true}
+var validTypes = map[string]bool{"Map": true, "Int": true, "Float": true, "String": true, "Bool": true, "Arr": true, "Any": true, "Date": true, "DateTime": true, "Db": true}
 
 // validType: tipos da linguagem ou nome de struct (inicial maiúscula).
 func validType(s string) bool {

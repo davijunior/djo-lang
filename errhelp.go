@@ -27,6 +27,12 @@ const (
 	codeNilIndex       = "nil_index"
 	codeSQLNil         = "sql_nil_literal"
 	codeBoosterFn      = "booster_function"
+	codeDBFirstArg     = "db_first_arg"
+	codeDBGlobalGone   = "db_global_removed"
+	codeDBStale        = "db_stale"
+	codeDBClosed       = "db_closed"
+	codeDBSameFile     = "db_same_file"
+	codeDBJobArg       = "db_job_arg"
 )
 
 // editDistance: distância de edição com troca de letras vizinhas (nmoe -> nome vale 1).
@@ -195,3 +201,7 @@ func isNum(v any) bool {
 	}
 	return false
 }
+
+// dbStrict (djo serve/spec -db-strict, DJO_DB_STRICT=1): o Db do jeito antigo, sem o banco no 1º argumento,
+// vira erro. Fica aqui (e não em db.go) para existir também no build -tags nodb.
+var dbStrict bool

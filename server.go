@@ -398,6 +398,7 @@ func serveCmd(args []string) int {
 	mailSend := fs.Bool("mail-send", false, "com -dev, Mail.send envia de verdade (por padrão grava o .eml em _saida/emails)")
 	allowPrivate := fs.Bool("allow-private", false, "deixa as páginas chamarem endereços internos (rede local) com Http.get/post")
 	jobsHTTP := fs.Int("jobs-http", jobHTTPCalls, "máximo de chamadas Http por execução de job, de 1 a 200 (também DJO_JOBS_HTTP; as páginas têm limite próprio)")
+	strict := fs.Bool("db-strict", false, "o Db sem banco no 1º argumento (jeito antigo) vira erro (também DJO_DB_STRICT=1)")
 	logFormat := fs.String("log-format", "", "formato do log: text (padrão) ou json, uma linha por requisição (também DJO_LOG_FORMAT)")
 	logIP := fs.String("log-ip", "", "IP no log: trunc (padrão: zera o último byte), full ou off (também DJO_LOG_IP)")
 	trusted := fs.String("trusted-proxy", "", "proxies confiáveis para X-Forwarded-Proto: IPs/CIDRs separados por vírgula, ou none (padrão: loopback; também DJO_TRUSTED_PROXY)")
@@ -425,6 +426,7 @@ func serveCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
+	dbStrict = *strict || os.Getenv("DJO_DB_STRICT") == "1"
 	lf, li, err := logConfig(*logFormat, *logIP)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
