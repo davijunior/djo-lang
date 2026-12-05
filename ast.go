@@ -236,6 +236,8 @@ type (
 		Line     int
 		fieldIdx map[string]int
 		methods  map[string]*FuncDecl
+		Enum     bool     // base de um enum: não se instancia, só as variantes
+		Variants []string // nomes das variantes (só no enum)
 	}
 	IfBranch struct {
 		Cond Expr

@@ -180,6 +180,21 @@ func (in *Interp) execBlock(stmts []Stmt, env *Env) (any, bool) {
 	return nil, false
 }
 
+// matchCase diz se o valor do match casa com um item do case. Quando o valor é um
+// objeto e o item é o nome de uma struct ou variante (Circulo), casa pelo tipo.
+func (in *Interp) matchCase(v any, cv Expr, env *Env) bool {
+	if inst, ok := v.(*Instance); ok {
+		if id, ok := cv.(*Ident); ok {
+			if _, shadowed := env.get(id.Name); !shadowed {
+				if sd, found := in.structs[id.Name]; found {
+					return isA(inst.Def, sd.Name)
+				}
+			}
+		}
+	}
+	return equal(v, in.eval(cv, env))
+}
+
 func (in *Interp) tick() {
 	in.steps++
 	if len(in.locks) > 0 {
@@ -358,7 +373,7 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 		v := in.eval(n.Val, env)
 		for _, c := range n.Cases {
 			for _, cv := range c.Vals {
-				if equal(v, in.eval(cv, env)) {
+				if in.matchCase(v, cv, env) {
 					return in.execBlock(c.Body, newEnv(env))
 				}
 			}

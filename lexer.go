@@ -41,6 +41,7 @@ const (
 	KwStruct
 	KwSonof
 	KwInterface
+	KwEnum
 	KwFor
 	KwMap
 	KwAction
@@ -104,6 +105,7 @@ var keywords = map[string]Kind{
 	"struct":    KwStruct,
 	"sonof":     KwSonof,
 	"interface": KwInterface,
+	"enum":      KwEnum,
 	"for":       KwFor,
 	"map":       KwMap,
 	"action":    KwAction,
