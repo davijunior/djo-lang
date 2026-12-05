@@ -170,6 +170,9 @@ func (in *Interp) zeroValue(f FieldDecl, owner string, line int) any {
 // Os argumentos seguem a ordem dos campos, pulando os 'nocall'. Pode faltar
 // argumento no fim, e '.' no meio pede o valor padrão do campo.
 func (in *Interp) construct(sd *StructDecl, n *Call, env *Env) any {
+	if sd.Enum {
+		fail(n.Line, "%s é um enum; construa uma de suas variantes (%s)", sd.Name, strings.Join(sd.Variants, ", "))
+	}
 	in.link(sd, n.Line)
 	var callable []int
 	for i, f := range sd.Fields {

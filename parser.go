@@ -14,6 +14,8 @@ type Parser struct {
 	tpl    bool // lendo um template: blocos só com chaves
 	// dentro do finally{} de um promise o return não vale
 	noReturn bool
+	// structs sintetizadas por um enum (as variantes), a entregar logo depois dele
+	extra []Stmt
 }
 
 var validTypes = map[string]bool{"Map": true, "Int": true, "Float": true, "String": true, "Bool": true, "Arr": true, "Any": true, "Date": true, "DateTime": true, "Db": true}
@@ -47,6 +49,7 @@ func runParser(p *Parser) (prog []Stmt, err error) {
 	}()
 	for p.peek().Kind != EOF {
 		prog = append(prog, p.parseStmt())
+		prog, p.extra = append(prog, p.extra...), nil
 	}
 	return prog, nil
 }
@@ -123,6 +126,7 @@ func (b *block) stmts() []Stmt {
 	var out []Stmt
 	for b.more() {
 		out = append(out, b.p.parseStmt())
+		out, b.p.extra = append(out, b.p.extra...), nil
 	}
 	return out
 }
@@ -161,6 +165,8 @@ func (p *Parser) parseStmt() Stmt {
 		return p.parseStruct()
 	case KwInterface:
 		return p.parseInterface()
+	case KwEnum:
+		return p.parseEnum()
 	case KwMatch:
 		return p.parseMatch()
 	case KwElif, KwElse:
@@ -506,25 +512,7 @@ func (p *Parser) parseStruct() Stmt {
 			sd.methods[fd.Name] = fd
 			sd.Methods = append(sd.Methods, fd)
 		case t.Kind == IDENT && p.toks[p.pos+1].Kind == LBrack:
-			p.next()
-			p.next()
-			typ := p.expect(IDENT, "tipo do campo")
-			if !validType(typ.Text) {
-				fail(typ.Line, "tipo desconhecido '%s'", typ.Text)
-			}
-			p.expect(RBrack, "']'")
-			f := FieldDecl{Name: t.Text, Type: typ.Text}
-			if c := p.peek(); c.Kind == IDENT && c.Text == "nocall" && !c.First {
-				p.next()
-				f.NoCall = true
-			}
-			if c := p.peek(); c.Kind == Assign && !c.First {
-				p.next()
-				f.Default = p.parseExpr()
-			}
-			if nt := p.peek(); !nt.First && nt.Kind != RBrace && nt.Kind != EOF {
-				fail(nt.Line, "esperava fim de linha depois do campo '%s', encontrei %s", f.Name, describe(nt))
-			}
+			f := p.parseFieldDecl()
 			if _, dup := sd.fieldIdx[f.Name]; dup {
 				fail(t.Line, "o campo '%s' aparece duas vezes em %s", f.Name, sd.Name)
 			}
@@ -553,6 +541,94 @@ func (p *Parser) parseStruct() Stmt {
 		}
 	}
 	return sd
+}
+
+// parseFieldDecl lê "nome[Tipo] nocall = padrão" (o próximo token é o nome do campo).
+func (p *Parser) parseFieldDecl() FieldDecl {
+	t := p.next()
+	p.next()
+	typ := p.expect(IDENT, "tipo do campo")
+	if !validType(typ.Text) {
+		fail(typ.Line, "tipo desconhecido '%s'", typ.Text)
+	}
+	p.expect(RBrack, "']'")
+	f := FieldDecl{Name: t.Text, Type: typ.Text}
+	if c := p.peek(); c.Kind == IDENT && c.Text == "nocall" && !c.First {
+		p.next()
+		f.NoCall = true
+	}
+	if c := p.peek(); c.Kind == Assign && !c.First {
+		p.next()
+		f.Default = p.parseExpr()
+	}
+	if nt := p.peek(); !nt.First && nt.Kind != RBrace && nt.Kind != EOF {
+		fail(nt.Line, "esperava fim de linha depois do campo '%s', encontrei %s", f.Name, describe(nt))
+	}
+	return f
+}
+
+// enum Forma{ Circulo  raio[Float]  Quadrado  lado[Float]  f metodo ... }
+// Vira a struct-base Forma (não instanciável, dona dos métodos) e uma struct filha
+// por variante, com os campos que aparecem logo abaixo do nome dela.
+func (p *Parser) parseEnum() Stmt {
+	et := p.next()
+	name := p.expect(IDENT, "nome do enum")
+	if !unicode.IsUpper([]rune(name.Text)[0]) {
+		fail(name.Line, "nomes de enum começam com letra maiúscula: '%s'", name.Text)
+	}
+	base := &StructDecl{Name: name.Text, Line: et.Line, Enum: true, fieldIdx: map[string]int{}, methods: map[string]*FuncDecl{}}
+	var variants []*StructDecl
+	b := p.openBlock(et)
+	for b.more() {
+		t := p.peek()
+		switch {
+		case t.Kind == KwF:
+			fd := p.parseFunc().(*FuncDecl)
+			if _, dup := base.methods[fd.Name]; dup {
+				fail(fd.Line, "o método '%s' aparece duas vezes em %s", fd.Name, base.Name)
+			}
+			fd.Owner = base
+			base.methods[fd.Name] = fd
+			base.Methods = append(base.Methods, fd)
+		case t.Kind == IDENT && p.toks[p.pos+1].Kind == LBrack:
+			if len(variants) == 0 {
+				fail(t.Line, "o campo '%s' precisa vir depois do nome de uma variante do enum %s", t.Text, base.Name)
+			}
+			v := variants[len(variants)-1]
+			f := p.parseFieldDecl()
+			if _, dup := v.fieldIdx[f.Name]; dup {
+				fail(t.Line, "o campo '%s' aparece duas vezes em %s", f.Name, v.Name)
+			}
+			v.fieldIdx[f.Name] = len(v.Fields)
+			v.Fields = append(v.Fields, f)
+		case t.Kind == IDENT && unicode.IsUpper([]rune(t.Text)[0]):
+			p.next()
+			if nt := p.peek(); !nt.First && nt.Kind != RBrace && nt.Kind != EOF {
+				fail(nt.Line, "esperava fim de linha depois da variante '%s', encontrei %s", t.Text, describe(nt))
+			}
+			if t.Text == base.Name {
+				fail(t.Line, "a variante '%s' tem o mesmo nome do enum", t.Text)
+			}
+			for _, o := range variants {
+				if o.Name == t.Text {
+					fail(t.Line, "a variante '%s' aparece duas vezes em %s", t.Text, base.Name)
+				}
+			}
+			variants = append(variants, &StructDecl{Name: t.Text, Line: t.Line, Parent: base.Name, fieldIdx: map[string]int{}, methods: map[string]*FuncDecl{}})
+		default:
+			fail(t.Line, "dentro de um enum só cabem variantes (Nome), os campos delas (nome[Tipo]) e métodos (f nome); encontrei %s", describe(t))
+		}
+	}
+	b.close("o enum '" + name.Text + "'")
+	if len(variants) == 0 {
+		fail(et.Line, "o enum %s precisa de pelo menos uma variante", base.Name)
+	}
+	for _, v := range variants {
+		v.own = append([]FieldDecl(nil), v.Fields...)
+		base.Variants = append(base.Variants, v.Name)
+		p.extra = append(p.extra, v)
+	}
+	return base
 }
 
 // until{ eng[init ; cond ; passo]  corpo }
