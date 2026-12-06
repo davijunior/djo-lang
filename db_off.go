@@ -32,3 +32,8 @@ func init() {
 		natives["Db"][n] = off
 	}
 }
+
+// remoteKind: sem banco neste build, só reconhece o endereço (o Ask.db valida o nome antes de abrir).
+func remoteKind(name string) (kind, full string, ok bool, err error) {
+	return "", name, askRemoteAddr(name), nil
+}

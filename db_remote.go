@@ -43,6 +43,31 @@ func remoteScheme(s string) (kind string, ok bool) {
 	return "", false
 }
 
+// remoteKind diz se o texto é o endereço de um banco de rede, olhando o valor já com ${VAR} trocada:
+// "${DATABASE_URL}" sozinho traz o endereço completo, então só depois de trocar se sabe se é postgres://
+// ou mysql://. full é o endereço expandido (só para rótulo e para tirar a senha de mensagens). err só vem
+// quando o texto inteiro é uma ${VAR} que não existe; num endereço postgres://...${VAR}... o erro da
+// variável ausente sai do openRemote, como sempre.
+func remoteKind(name string) (kind, full string, ok bool, err error) {
+	if !envRef.MatchString(name) {
+		k, ok := remoteScheme(name)
+		return k, name, ok, nil
+	}
+	if k, ok := remoteScheme(name); ok {
+		full, _ = expandEnv(name)
+		return k, full, true, nil
+	}
+	full, err = expandEnv(name)
+	if err != nil {
+		if envRef.FindString(name) == name {
+			return "", "", false, err
+		}
+		return "", "", false, nil // um nome de arquivo com ${...}: segue o caminho do SQLite (e seu erro)
+	}
+	k, ok := remoteScheme(full)
+	return k, full, ok, nil
+}
+
 // expandEnv troca ${VAR} pelo valor da variável de ambiente, para a senha não ficar no código.
 // Dentro de um endereço o valor é escapado (uma senha com @ ou / não quebra a URL); se o
 // texto inteiro é só ${VAR}, o valor entra como está (a variável já traz o endereço completo).
