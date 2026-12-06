@@ -25,6 +25,7 @@ Db.exec:db:"UPDATE posts SET titulo = ? WHERE id = 1":["novo"]
 Db.commit:db
 ```
 
+- `Db.kind:db` diz o tipo do banco (`"sqlite"`, `"postgres"` ou `"mysql"`), para gerar SQL específico de cada um.
 - Cada banco tem a **sua** transação: `Db.begin:db`, `Db.commit:db` e `Db.rollback:db` não afetam os outros. Uma transação **entre dois bancos não é atômica**.
 - **Atenção, SQLite:** dois `Db.open` do **mesmo arquivo** dividem uma conexão só, então **não têm transações independentes**. Com `Db.begin` aberto em um deles, usar o outro dá o erro `db_same_file` na hora (e `Db.begin` esperaria para sempre). Use **um** valor por arquivo, ou termine a transação (`Db.commit`/`Db.rollback`) antes. Arquivos diferentes não têm esse limite, nem PostgreSQL e MySQL.
 - O banco é um valor comum: vai em variável, em campo de `struct` (`db[Db]`), em mapa e em `params[d[Db]]`. Não serializa: `Json.encode`, `Job.run` e a sessão o recusam (`Job.run`: *um Db não vai num job; abra o banco dentro do job*, `code` `db_job_arg`).
@@ -49,6 +50,7 @@ O jeito antigo está **obsoleto** e será removido na v0.13. Para provar que um 
 | `Db.query:sql:[params]`        | lista de mapas, um por linha |
 | `Db.one:sql:[params]`          | o primeiro mapa, ou `nil` se não houver linha |
 | `Db.begin:` `Db.commit:` `Db.rollback:` | transação |
+| `Db.kind:db` | o tipo do banco: `"sqlite"`, `"postgres"` ou `"mysql"` |
 | `Db.close:db` | fecha o banco (opcional) |
 
 Nesta tabela as chamadas estão no jeito antigo; no jeito novo o banco vai primeiro: `Db.query:db:sql:[params]`. `Db.open:` devolve o banco (`var db = ...`).

@@ -232,6 +232,8 @@ Mil agentes pedindo `/posts` executam a página **uma vez** a cada 30 segundos. 
 - tela e agente têm entradas separadas, e a query (`?x=1`) faz parte da chave;
 - até 500 respostas de no máximo 256 KB cada; passou disso, as mais antigas saem.
 
+**Um acerto de cache não executa a página.** Contador de visitas, `Db.exec:` que grava, `Job.run:`, `Limit` e `print` no log só rodam nas execuções de verdade: pedidos iguais de visitantes anônimos dentro da janela do cache **não são contados** pela página. Para contar tudo, não use `"cache"` nessa rota (ou conte por fora, no log do servidor). Nos testes, mude a query (`?v=2`) para forçar uma execução nova, já que a query faz parte da chave. Não há, por ora, um jeito de contar os acertos.
+
 Use `"cache"` em rotas **públicas** (a mesma resposta para todo mundo). Não use em páginas que mostram dados
 de quem está logado: elas já ficam de fora pelo cookie, mas o jeito certo é nem pedir cache.
 

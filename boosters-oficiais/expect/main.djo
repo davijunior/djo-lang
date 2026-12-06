@@ -147,6 +147,17 @@ f raises
         cond[(trecho != "") and (not (contains:(r["error"]):trecho))]
         falhou:(tr:"o erro não tem o trecho esperado":"the error lacks the expected text"):(mostra:trecho):(mostra:r["error"])
 
+// raises_code: como raises, mas confere o CÓDIGO do erro (o do reject: ou o estável da djo, como "invalid_escape")
+f raises_code
+    params[funcao, args, codigo]
+    var r = Spec.try:funcao:args
+    if
+        cond[r["ok"]]
+        falhou:(tr:"esperava um erro, mas a função terminou bem":"expected an error, but the function finished fine"):(tr:"erro":"error"):(mostra:r["value"])
+    if
+        cond[r["code"] != codigo]
+        falhou:(tr:"o código do erro é diferente":"the error code differs"):(mostra:codigo):(mostra:r["code"])
+
 // status: o código da resposta de Spec.get/post/...
 f status
     params[resposta, codigo]

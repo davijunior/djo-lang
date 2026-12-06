@@ -28,7 +28,7 @@ func init() {
 		return nil
 	}}
 	natives["Db"] = map[string]builtin{}
-	for _, n := range []string{"open", "exec", "query", "one", "page", "begin", "commit", "rollback", "close"} {
+	for _, n := range []string{"open", "exec", "query", "one", "page", "begin", "commit", "rollback", "close", "kind"} {
 		natives["Db"][n] = off
 	}
 }

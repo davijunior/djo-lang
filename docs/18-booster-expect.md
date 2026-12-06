@@ -62,6 +62,7 @@ Todos recebem o **valor real primeiro**. Os exemplos abaixo passam; as mensagens
 | `starts:texto:prefixo` | o texto começa com o prefixo | `expect.starts:"djo lang":"djo"` |
 | `ends:texto:sufixo` | o texto termina com o sufixo | `expect.ends:"djo lang":"lang"` |
 | `raises:"funcao":[args]:"trecho"` | a função do projeto dá **erro de execução** e a mensagem tem o trecho (`""` aceita qualquer erro) | `expect.raises:"soma":["a", 1]:"Int"` |
+| `raises_code:"funcao":[args]:"codigo"` | a função dá **erro de execução** com esse **código** (o do `reject:"codigo":"mensagem"` ou um código estável da djo, como `invalid_escape`) | `expect.raises_code:"pagar":[0]:"valor_invalido"` |
 | `status:resposta:codigo` | a resposta de `Spec.get` (ou `post`, `put`, `patch`, `delete`) tem esse código HTTP | `expect.status:r:200` |
 | `json:resposta:"caminho":valor` | o corpo JSON da resposta tem esse valor no caminho | `expect.json:r:"itens.1.id":8` |
 
@@ -96,7 +97,7 @@ f it_divisao_por_zero
     expect.raises:"dividir":[1, 0]:"zero"
 ```
 
-- Só vale para funções do projeto (`core/` ou `.djo`). Uma função que não existe é **erro** (não falha): `Spec.try: a função 'nao_existe' não existe no projeto (só as funções do djo valem, sem as nativas)`.
+- Vale para funções do projeto (`core/` ou `.djo`) e de boosters (`"booster.funcao"`). Uma função que não existe é **erro** (não falha): `Spec.try: a função 'nao_existe' não existe no projeto (valem as funções do core/ e as dos boosters, no formato "booster.funcao"; as nativas não)`. Uma função de booster entra como `"orm.model"`.
 - Se a função termina bem, o teste falha (`esperava um erro, mas a função terminou bem`).
 
 ### `status` e `json`, para rotas

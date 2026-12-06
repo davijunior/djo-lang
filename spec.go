@@ -174,7 +174,14 @@ func init() {
 		}
 		fd, found := in.funcs[name]
 		if !found {
-			fail(line, "Spec.try: a função '%s' não existe no projeto (só as funções do djo valem, sem as nativas)", name)
+			if i := strings.Index(name, "."); i > 0 { // "orm.model": função de um booster
+				if bo, isB := in.boosters[name[:i]]; isB {
+					fd, found = bo.funcs[name[i+1:]]
+				}
+			}
+		}
+		if !found {
+			fail(line, "Spec.try: a função '%s' não existe no projeto (valem as funções do core/ e as dos boosters, no formato \"booster.funcao\"; as nativas não)", name)
 		}
 		exprs := make([]Expr, len(args.Items))
 		for i, v := range args.Items {
