@@ -159,7 +159,7 @@ uniq promise{
 }
 ```
 
-Uma transação aberta **antes** do `promise` não é tocada, e o promise **não pode usar o `Db`** enquanto ela estiver aberta (erro claro). No PostgreSQL, um erro de SQL numa transação aberta a deixa abortada ("current transaction is aborted"): quem captura esse erro com um promise **fora** da transação deve chamar `Db.rollback:` e abrir outra. (Esse caso de PostgreSQL não foi testado contra um servidor de verdade.) Veja [Erros e promises](01-basico.md#erros-e-promises).
+Uma transação aberta **antes** do `promise` não é tocada, e o promise **não pode usar o `Db`** enquanto ela estiver aberta (erro claro). Por isso um promise **não serve para capturar** o erro de SQL de uma transação que foi aberta fora dele. No PostgreSQL, um erro de SQL numa transação a deixa abortada ("current transaction is aborted"), então o padrão que funciona é abrir a transação, fazer as escritas e o `commit` **dentro do mesmo promise**: se algo falha, a transação é desfeita antes do `error{}`, que já recebe o banco limpo e pode abrir outra para tentar de novo. Fora de qualquer promise, o erro derruba a página e a transação é desfeita no fim (confirmado no PostgreSQL 16). Veja [Erros e promises](01-basico.md#erros-e-promises).
 
 ## Paginação: `Db.page:`
 
