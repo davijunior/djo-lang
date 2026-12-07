@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -120,16 +121,41 @@ func init() {
 			}
 			return v
 		}},
-		"setcookie": {2, func(in *Interp, env *Env, line int, a []any) any {
+		"setcookie": {-1, func(in *Interp, env *Env, line int, a []any) any {
 			in.needWeb(line, "setcookie")
-			in.resp.cookies = append(in.resp.cookies, &http.Cookie{
+			if len(a) < 2 || len(a) > 3 {
+				fail(line, "setcookie espera 2 ou 3 argumento(s) (nome, valor e, se quiser, {\"max_age\": segundos}), recebeu %d", len(a))
+			}
+			c := &http.Cookie{
 				Name:     argStr(a, 0, line, "setcookie"),
 				Value:    url.QueryEscape(argStr(a, 1, line, "setcookie")),
 				Path:     "/",
 				HttpOnly: true,
 				SameSite: http.SameSiteLaxMode,
 				Secure:   requestIsHTTPS(in.req),
-			})
+			}
+			if len(a) == 3 {
+				opt, ok := a[2].(*Map)
+				if !ok {
+					fail(line, "o 3º argumento de setcookie é um mapa, como {\"max_age\": 3600}")
+				}
+				for _, k := range opt.Keys {
+					if k != "max_age" {
+						fail(line, "setcookie não conhece a opção %q (só \"max_age\")", fmt.Sprint(k))
+					}
+				}
+				if v, ok := opt.get("max_age"); ok {
+					n, isInt := v.(int64)
+					if !isInt || n < 0 {
+						fail(line, "max_age de setcookie é um Int de segundos, 0 ou mais (0 apaga o cookie)")
+					}
+					c.MaxAge = int(n)
+					if n == 0 {
+						c.MaxAge = -1 // net/http: -1 envia Max-Age=0
+					}
+				}
+			}
+			in.resp.cookies = append(in.resp.cookies, c)
 			return nil
 		}},
 	} {
