@@ -20,6 +20,8 @@ const (
 	codeNestedCall     = "nested_call"
 	codeNamespaceValue = "namespace_as_value"
 	codeInvalidEscape  = "invalid_escape"
+	codeInterpUnclosed = "interp_unclosed"
+	codeInterpEmpty    = "interp_empty"
 	codeOpTypes        = "operator_types"
 	codeArity          = "wrong_arity"
 	codeUnknownName    = "unknown_name"
@@ -147,6 +149,8 @@ func reservedHint(word string) string {
 }
 
 const validEscapes = `\n, \t, \" e \\`
+
+const validEscapesTpl = "\\n, \\t, \\\", \\`, \\{, \\} e \\\\"
 
 // paramList mostra a assinatura: "a, b".
 func paramList(ps []Param) string {

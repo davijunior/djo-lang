@@ -63,9 +63,32 @@ print "2" + "2"      // 22  (dois textos: concatena)
 print "a" + 1        // erro: "a" não é número
 ```
 
-Para juntar um número a um texto, use `str:`: `"id " + (str:n)`. Para o caminho inverso,
+Para juntar um número a um texto, use `str:`: `"id " + (str:n)`, ou, mais simples, o
+[texto com crase](#texto-com-crase-e-interpolação). Para o caminho inverso,
 `int:"42"` e `float:"2.5"` convertem (e dão `nil` se o texto não for número). A lista completa
 de funções de texto está na [Referência](06-referencia.md).
+
+## Texto com crase e interpolação
+
+Um texto entre crases (`` ` ``) aceita expressões entre chaves: o valor de cada uma entra no texto, e
+números, listas e mapas viram texto sozinhos (do mesmo jeito que o `print` mostra).
+
+```
+var nome = "Davi"
+var n = 3
+var m = {"nome": "Ana"}
+print `oi {nome}, são {n} itens`          // oi Davi, são 3 itens
+print `dobro: {n * 2}, nome: {m["nome"]}`  // qualquer expressão serve
+print `soma: {soma:2:3}`                  // chamadas com ':' também; o '}' fecha
+```
+
+- O texto entre aspas (`"..."`) **não muda**: `"{n}"` continua sendo o texto `{n}`. Só a crase interpola.
+- Chaves literais: `` `\{assim\}` ``. Os escapes são os do texto comum mais `` \` ``, `\{` e `\}`.
+- A crase pode atravessar linhas, e pode haver crase dentro de uma expressão: `` `a {`[{x}]`} b` ``.
+- Nada de `str:` nem de parênteses: `` `{n} itens` `` basta.
+- **Banco de dados:** nunca monte SQL interpolando valores (`` `... WHERE id = {id}` ``). Use `?` e a lista de
+  parâmetros em `Db.query`.
+- Erros: `interp_unclosed` (`{` sem `}`) e `interp_empty` (`{}` vazio), com a linha do texto.
 
 ## Funções
 
@@ -271,6 +294,8 @@ erro (linha 3): divisão por zero
 | `nested_call` | `:` a mais; chamada usada como argumento sem parênteses |
 | `namespace_as_value` | `Json` (um namespace) usado como valor, em geral por falta de parênteses |
 | `invalid_escape` | `"\r"` e outros escapes que não existem |
+| `interp_unclosed` | `{` sem `}` num texto com crase |
+| `interp_empty` | `{}` vazio num texto com crase |
 | `operator_types` | operador com tipos que não combinam (`"x" * 5`, `lista + lista`) |
 | `wrong_arity` | número de argumentos errado |
 | `unknown_name` | variável, função ou struct inexistente (com "quer dizer ...?" quando há nome parecido) |

@@ -30,6 +30,8 @@ Funções suas com o mesmo nome têm prioridade sobre as da linguagem.
 
 As posições contam **letras** (não bytes), então `"ação"` tem 4.
 
+Para montar frases, use o texto com crase e chaves: `` `oi {nome}, {n} itens` `` (veja o [básico](01-basico.md#texto-com-crase-e-interpolação)).
+
 | Função                         | Faz |
 |--------------------------------|-----|
 | `str:x`                        | qualquer valor em texto |

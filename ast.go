@@ -107,9 +107,14 @@ type (
 	IntLit   struct{ Val int64 }
 	FloatLit struct{ Val float64 }
 	StrLit   struct{ Val string }
-	BoolLit  struct{ Val bool }
-	NilLit   struct{}
-	Ident    struct {
+	// StrInterp: texto com crase; cada parte vira texto e as partes se juntam.
+	StrInterp struct {
+		Parts []Expr
+		Line  int
+	}
+	BoolLit struct{ Val bool }
+	NilLit  struct{}
+	Ident   struct {
 		Name string
 		Line int
 	}
