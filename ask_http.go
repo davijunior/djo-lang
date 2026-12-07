@@ -375,7 +375,11 @@ func askJSONErr(w http.ResponseWriter, c *askConfig, e error) {
 }
 
 func askOpenDB(root, name string) (*sql.DB, string, error) {
-	if kind, ok := remoteScheme(name); ok {
+	kind, _, ok, rerr := remoteKind(name)
+	if rerr != nil {
+		return nil, "", rerr
+	}
+	if ok {
 		db, err := openRemote(kind, name)
 		return db, kind, err
 	}

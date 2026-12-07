@@ -71,7 +71,7 @@ O endereço é `postgres://usuario:senha@servidor:porta/banco` (ou `postgresql:/
 - **Senha fora do código.** `${NOME}` é trocado pelo valor da variável de ambiente `NOME` na hora de
   conectar. Se ela não existir, o erro diz qual. Dentro de um endereço, o valor é escapado, então uma
   senha com `@` ou `/` funciona. Se o texto inteiro é só `${NOME}`, a variável traz o endereço completo
-  (`Db.open:"${DATABASE_URL}"`). Os erros nunca mostram a senha.
+  (`Db.open:"${DATABASE_URL}"`; vale também no `Ask.db`). Se a variável não existe, o erro diz qual. Os erros nunca mostram a senha.
 - **Criptografia.** O PostgreSQL exige TLS por padrão (`sslmode=require`); num servidor local sem TLS use
   `?sslmode=disable`. No MySQL, `?tls=true` liga o TLS (`skip-verify` aceita certificado sem validar).
   Para um servidor em outra máquina, ligue sempre.

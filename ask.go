@@ -169,7 +169,11 @@ func init() {
 		if !ok || name == "" || len(name) > 300 {
 			fail(line, "Ask.db espera o banco: um arquivo \"site.db\" ou um endereço postgres:// / mysql://")
 		}
-		if !askRemoteAddr(name) {
+		_, _, remote, rerr := remoteKind(name)
+		if rerr != nil {
+			fail(line, "Ask.db: %v", rerr)
+		}
+		if !remote {
 			if !(strings.HasSuffix(name, ".db") || strings.HasSuffix(name, ".sqlite")) || strings.Contains(name, "..") || strings.HasPrefix(name, "/") {
 				fail(line, "Ask.db: o arquivo precisa terminar em .db ou .sqlite e ficar dentro da pasta do site")
 			}

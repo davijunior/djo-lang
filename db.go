@@ -383,13 +383,19 @@ func init() {
 	natives["Db"] = map[string]builtin{
 		"open": {1, func(in *Interp, env *Env, line int, a []any) any {
 			name := argStr(a, 0, line, "Db.open")
-			if kind, ok := remoteScheme(name); ok {
+			kind, full, ok, rerr := remoteKind(name)
+			if rerr != nil {
+				fail(line, "Db.open: %s", redact(rerr.Error(), name))
+			}
+			if ok {
 				db, err := openRemote(kind, name)
 				if err != nil {
 					fail(line, "Db.open: %s", redact(err.Error(), name))
 				}
-				full, _ := expandEnv(name)
-				return in.newHandle(db, kind, name, full)
+				if full == "" {
+					full = name
+				}
+				return in.newHandle(db, kind, full, full)
 			}
 			if !strings.HasSuffix(name, ".db") && !strings.HasSuffix(name, ".sqlite") {
 				fail(line, "Db.open: o arquivo precisa terminar em .db ou .sqlite")
