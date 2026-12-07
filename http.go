@@ -48,7 +48,7 @@ func init() {
 		"status":    viaBuiltin("status"),
 		"redirect":  viaBuiltin("redirect"),
 		"cookie":    viaBuiltin("cookie"),
-		"setcookie": viaBuiltin("setcookie"),
+		"setcookie": {-1, func(in *Interp, env *Env, line int, a []any) any { return builtins["setcookie"].fn(in, env, line, a) }},
 		// Http.body: o corpo da requisição como texto (vazio em formulários comuns)
 		"body": {0, func(in *Interp, env *Env, line int, a []any) any {
 			return string(in.readBody(line))

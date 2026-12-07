@@ -11,6 +11,35 @@ Db.exec:"INSERT INTO posts (titulo) VALUES (?)":[Http.form:"titulo"]
 var posts = Db.query:"SELECT * FROM posts ORDER BY id DESC LIMIT 10"
 ```
 
+## Vários bancos: `var db = Db.open:...`
+
+`Db.open:` devolve o **banco** (um valor do tipo `Db`), e as chamadas o recebem como **primeiro argumento**:
+
+```
+var db = Db.open:"site.db"
+var logs = Db.open:"postgres://app:${DB_SENHA}@localhost:5432/logs"
+Db.exec:db:"INSERT INTO posts (titulo) VALUES (?)":["oi"]
+var posts = Db.query:db:"SELECT * FROM posts ORDER BY id DESC LIMIT 10"
+Db.begin:db
+Db.exec:db:"UPDATE posts SET titulo = ? WHERE id = 1":["novo"]
+Db.commit:db
+```
+
+- `Db.kind:db` diz o tipo do banco (`"sqlite"`, `"postgres"` ou `"mysql"`), para gerar SQL específico de cada um.
+- Cada banco tem a **sua** transação: `Db.begin:db`, `Db.commit:db` e `Db.rollback:db` não afetam os outros. Uma transação **entre dois bancos não é atômica**.
+- **Atenção, SQLite:** dois `Db.open` do **mesmo arquivo** dividem uma conexão só, então **não têm transações independentes**. Com `Db.begin` aberto em um deles, usar o outro dá o erro `db_same_file` na hora (e `Db.begin` esperaria para sempre). Use **um** valor por arquivo, ou termine a transação (`Db.commit`/`Db.rollback`) antes. Arquivos diferentes não têm esse limite, nem PostgreSQL e MySQL.
+- O banco é um valor comum: vai em variável, em campo de `struct` (`db[Db]`), em mapa e em `params[d[Db]]`. Não serializa: `Json.encode`, `Job.run` e a sessão o recusam (`Job.run`: *um Db não vai num job; abra o banco dentro do job*, `code` `db_job_arg`).
+- `print db` mostra `<Db sqlite site.db>` ou `<Db postgres servidor:5432/banco>`, **sem usuário nem senha**.
+- Vale **só na execução que o abriu** (página, job, spec): usar o valor em outra execução é o erro `db_stale`; abra o banco dentro da função do job. `Db.close:db` desfaz a transação e fecha o valor (`db_closed` se usar depois); é opcional, o fim da execução também desfaz transações esquecidas.
+- Primeiro argumento `nil` ou de tipo errado: `db_first_arg`, com a mensagem citando a função.
+- **Dentro de um `promise{}`** vale a regra de sempre, por banco: se há `Db.begin:db` aberto **fora** do promise, usar **esse** banco dentro dele é recusado (a conexão é do pai); os outros bancos podem ser usados. Um bloco que abre transação e falha tem a transação desfeita; o tudo-ou-nada é `begin`, escritas e `commit` **dentro do mesmo bloco** (ou tudo fora de promise).
+
+### O jeito antigo (sem o banco no 1º argumento)
+
+`Db.open:"x.db"` **como instrução solta** (sem `var`) continua funcionando como sempre: define o banco **padrão** da execução, e `Db.query:sql`, `Db.begin:` etc. usam esse; um novo `Db.open:` solto troca o padrão e **desfaz** a transação do anterior. **Atenção:** `var db = Db.open:...` **não** define o banco padrão; misturar `var db = Db.open:...` com `Db.query:sql` (sem o banco) dá o erro *abra o banco antes*. Escolha um jeito por arquivo.
+
+O jeito antigo está **obsoleto** e será removido na v0.13. Para provar que um projeto não usa mais, rode com `-db-strict` (`djo serve -db-strict`, `djo spec -db-strict` ou `DJO_DB_STRICT=1`): `Db.query:sql` sem o banco e `Db.open:` solto viram o erro `db_global_removed`. **Só vale em `serve` e `spec`**: num script (`djo arquivo.djo`) nem a flag nem a variável têm efeito, então teste o projeto pelos specs.
+
 ## Funções
 
 | Chamada                        | Devolve |
@@ -21,6 +50,10 @@ var posts = Db.query:"SELECT * FROM posts ORDER BY id DESC LIMIT 10"
 | `Db.query:sql:[params]`        | lista de mapas, um por linha |
 | `Db.one:sql:[params]`          | o primeiro mapa, ou `nil` se não houver linha |
 | `Db.begin:` `Db.commit:` `Db.rollback:` | transação |
+| `Db.kind:db` | o tipo do banco: `"sqlite"`, `"postgres"` ou `"mysql"` |
+| `Db.close:db` | fecha o banco (opcional) |
+
+Nesta tabela as chamadas estão no jeito antigo; no jeito novo o banco vai primeiro: `Db.query:db:sql:[params]`. `Db.open:` devolve o banco (`var db = ...`).
 
 - Chame `Db.open:` no começo de cada página (é barato: a conexão é reaproveitada).
   O arquivo precisa terminar em `.db` ou `.sqlite` e ficar dentro da pasta do site.
@@ -40,15 +73,16 @@ O endereço é `postgres://usuario:senha@servidor:porta/banco` (ou `postgresql:/
 - **Senha fora do código.** `${NOME}` é trocado pelo valor da variável de ambiente `NOME` na hora de
   conectar. Se ela não existir, o erro diz qual. Dentro de um endereço, o valor é escapado, então uma
   senha com `@` ou `/` funciona. Se o texto inteiro é só `${NOME}`, a variável traz o endereço completo
-  (`Db.open:"${DATABASE_URL}"`). Os erros nunca mostram a senha.
+  (`Db.open:"${DATABASE_URL}"`; vale também no `Ask.db`). Se a variável não existe, o erro diz qual. Os erros nunca mostram a senha.
 - **Criptografia.** O PostgreSQL exige TLS por padrão (`sslmode=require`); num servidor local sem TLS use
   `?sslmode=disable`. No MySQL, `?tls=true` liga o TLS (`skip-verify` aceita certificado sem validar).
   Para um servidor em outra máquina, ligue sempre.
 - **Conexões.** Cada endereço tem um pool de até 10 conexões, reaproveitado entre as páginas. Uma
   transação usa uma conexão só até o `commit` ou o `rollback`. Os limites de 10 s por consulta e de 100
   mil linhas valem aqui também.
-- **A mesma `Db.open:` por página.** Pode ficar numa função do `core/`. Uma página pode abrir um banco
-  depois do outro, e vale o último aberto.
+- **A mesma `Db.open:` por página.** Pode ficar numa função do `core/`. Com `var db = Db.open:...` cada
+  banco é um valor próprio e nenhum sobrescreve o outro. Só no jeito antigo (`Db.open:` solta, sem `var`)
+  vale o último aberto.
 
 ## O que muda entre os bancos
 
@@ -127,7 +161,7 @@ uniq promise{
 }
 ```
 
-Uma transação aberta **antes** do `promise` não é tocada, e o promise **não pode usar o `Db`** enquanto ela estiver aberta (erro claro). No PostgreSQL, um erro de SQL numa transação aberta a deixa abortada ("current transaction is aborted"): quem captura esse erro com um promise **fora** da transação deve chamar `Db.rollback:` e abrir outra. (Esse caso de PostgreSQL não foi testado contra um servidor de verdade.) Veja [Erros e promises](01-basico.md#erros-e-promises).
+Uma transação aberta **antes** do `promise` não é tocada, e o promise **não pode usar o `Db`** enquanto ela estiver aberta (erro claro). Por isso um promise **não serve para capturar** o erro de SQL de uma transação que foi aberta fora dele. No PostgreSQL, um erro de SQL numa transação a deixa abortada ("current transaction is aborted"), então o padrão que funciona é abrir a transação, fazer as escritas e o `commit` **dentro do mesmo promise**: se algo falha, a transação é desfeita antes do `error{}`, que já recebe o banco limpo e pode abrir outra para tentar de novo. Fora de qualquer promise, o erro derruba a página e a transação é desfeita no fim (confirmado no PostgreSQL 16). Veja [Erros e promises](01-basico.md#erros-e-promises).
 
 ## Paginação: `Db.page:`
 

@@ -26,6 +26,20 @@ func TestLockExclusaoMutuaEFIFO(t *testing.T) {
 	var order []int
 	var omu sync.Mutex
 	var wg sync.WaitGroup
+	// A chegada é determinística: uma dona "porteira" segura a trava e só lançamos a próxima goroutine
+	// quando a anterior já entrou na fila (nada de depender de time.Sleep entre elas).
+	gate, ok := lockAcquire("k", 10*time.Second, 30*time.Second)
+	if !ok {
+		t.Fatal("a porteira não conseguiu a trava")
+	}
+	queued := func() int {
+		lockTab.mu.Lock()
+		defer lockTab.mu.Unlock()
+		if st := lockTab.m["k"]; st != nil {
+			return len(st.q)
+		}
+		return 0
+	}
 	for i := 0; i < 40; i++ {
 		wg.Add(1)
 		go func() {
@@ -45,8 +59,14 @@ func TestLockExclusaoMutuaEFIFO(t *testing.T) {
 			active.Add(-1)
 			lockRelease(h)
 		}()
-		time.Sleep(2 * time.Millisecond) // chegada escalonada: a ordem de chegada é conhecida
+		for dl := time.Now().Add(5 * time.Second); queued() != i+1; {
+			if time.Now().After(dl) {
+				t.Fatalf("a goroutine %d não entrou na fila", i)
+			}
+			time.Sleep(100 * time.Microsecond)
+		}
 	}
+	lockRelease(gate)
 	wg.Wait()
 	if maxActive.Load() != 1 {
 		t.Fatalf("%d donas ao mesmo tempo", maxActive.Load())

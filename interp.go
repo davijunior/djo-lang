@@ -103,17 +103,18 @@ type Interp struct {
 	root       string // pasta do site: base do include
 	webState
 	serial          serialState
-	served          bool          // páginas servidas não alcançam endereços internos
-	outCalls        int           // chamadas externas feitas nesta página
-	locks           []*lockHold   // travas (lock{}) que esta execução segura agora
-	limiter         *limiter      // o djo spec: contadores de Limit próprios (nil: os do processo)
-	httpMock        *httpMockSet  // o djo spec: respostas de Http simuladas (nil fora do spec)
-	outWaited       time.Duration // tempo já esperado em chamadas externas nesta página
-	slept           int64         // ms de Time.sleep nesta página (servidor)
-	wrote           int           // bytes gravados por File.* nesta página (servidor)
-	steps, maxSteps int           // maxSteps>0 limita a execução (servidor)
-	Echo            bool          // REPL: mostra o valor de expressões soltas
-	dbs             dbState
+	served          bool                // páginas servidas não alcançam endereços internos
+	outCalls        int                 // chamadas externas feitas nesta página
+	locks           []*lockHold         // travas (lock{}) que esta execução segura agora
+	limiter         *limiter            // o djo spec: contadores de Limit próprios (nil: os do processo)
+	httpMock        *httpMockSet        // o djo spec: respostas de Http simuladas (nil fora do spec)
+	outWaited       time.Duration       // tempo já esperado em chamadas externas nesta página
+	slept           int64               // ms de Time.sleep nesta página (servidor)
+	wrote           int                 // bytes gravados por File.* nesta página (servidor)
+	steps, maxSteps int                 // maxSteps>0 limita a execução (servidor)
+	Echo            bool                // REPL: mostra o valor de expressões soltas
+	dbDefault       *dbHandle           // o banco padrão do jeito antigo (Db.open solto)
+	dbList          []*dbHandle         // todos os bancos abertos por esta execução
 	ask             *askConfig          // só enquanto o ask.djo é lido
 	boosters        map[string]*booster // boosters/ do projeto, pelo nome
 	dbRoot          string              // pasta dos bancos SQLite (vazio: a pasta do site); o djo spec usa uma temporária
@@ -122,15 +123,15 @@ type Interp struct {
 	outerLine       int                 // linha, no código do projeto, da última chamada a um booster
 	pStructs        map[string]*StructDecl
 	pIfaces         map[string]*InterfaceDecl
-	cur             *booster         // booster em execução (nil: core ou página)
-	job             *jobHost         // Job.run: onde enfileirar (nil fora do servidor e do djo spec)
-	sleepMax        int64            // >0: limite de Time.sleep em ms por execução (jobs)
-	outMax          int              // >0: limite de chamadas externas por execução (jobs)
-	schedLoad       *[]*schedDef     // só enquanto o agenda.djo é lido
-	mail            *mailHost        // o que fazer com Mail.send numa página servida (nil: enviar de verdade)
-	promOuterTx     bool             // há Db.begin aberto fora do promise em execução
-	prom            int              // >0: dentro de um promise (não altera a resposta nem a sessão)
-	pend            []*promiseHandle // promises começados e ainda não entregues (fim da função/página)
+	cur             *booster           // booster em execução (nil: core ou página)
+	job             *jobHost           // Job.run: onde enfileirar (nil fora do servidor e do djo spec)
+	sleepMax        int64              // >0: limite de Time.sleep em ms por execução (jobs)
+	outMax          int                // >0: limite de chamadas externas por execução (jobs)
+	schedLoad       *[]*schedDef       // só enquanto o agenda.djo é lido
+	mail            *mailHost          // o que fazer com Mail.send numa página servida (nil: enviar de verdade)
+	promOuter       map[*dbHandle]bool // bancos com Db.begin aberto fora do promise em execução
+	prom            int                // >0: dentro de um promise (não altera a resposta nem a sessão)
+	pend            []*promiseHandle   // promises começados e ainda não entregues (fim da função/página)
 }
 
 const maxDepth = 2000
@@ -387,6 +388,11 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 			break
 		}
 		v := in.eval(n.X, env)
+		if c, ok := n.X.(*MethodCall); ok && c.Name == "open" { // Db.open solto: o jeito antigo (banco padrão)
+			if id, ok := c.X.(*Ident); ok && id.Name == "Db" {
+				v = in.legacyOpen(v, c.Line)
+			}
+		}
 		if in.Echo && in.depth == 0 && v != nil {
 			fmt.Fprintln(in.out, format(v))
 		}
@@ -448,6 +454,17 @@ func (in *Interp) eval(e Expr, env *Env) any {
 		return n.Val
 	case *StrLit:
 		return n.Val
+	case *StrInterp:
+		var sb strings.Builder
+		for _, part := range n.Parts {
+			v := in.eval(part, env)
+			if str, ok := v.(string); ok {
+				sb.WriteString(str)
+			} else {
+				sb.WriteString(format(v))
+			}
+		}
+		return sb.String()
 	case *BoolLit:
 		return n.Val
 	case *NilLit:
@@ -605,9 +622,27 @@ func (in *Interp) callBuiltin(b builtin, n *Call, env *Env) any {
 	}
 	args := make([]any, len(n.Args))
 	for i, a := range n.Args {
+		if bin, ok := a.(*Binary); ok && len(n.Args) == 1 {
+			args[i] = in.evalArgOp(bin, n, env)
+			continue
+		}
 		args[i] = in.eval(a, env)
 	}
 	return b.fn(in, env, n.Line, args)
+}
+
+// evalArgOp avalia uma conta usada como único argumento de uma função (len:serie * 12 é lido como
+// len:(serie * 12)). Se a conta falha por tipo, a mensagem ganha a dica dos parênteses.
+func (in *Interp) evalArgOp(bin *Binary, n *Call, env *Env) any {
+	defer func() {
+		if r := recover(); r != nil {
+			if de, ok := r.(*djoError); ok && de.Code == codeOpTypes && !strings.Contains(de.Msg, "foi lido como") {
+				de.Msg += fmt.Sprintf("; %s:... pega tudo o que vem depois, então isto foi lido como %s:(...); para usar o resultado de %s numa conta, ponha a chamada entre parênteses: (%s:x) * 2", n.Name, n.Name, n.Name, n.Name)
+			}
+			panic(r)
+		}
+	}()
+	return in.eval(bin, env)
 }
 
 // invoke executa uma função ou método; self é a instância (nil em funções).
@@ -858,6 +893,8 @@ func typeName(v any) string {
 		return "Date"
 	case DateTime:
 		return "DateTime"
+	case *dbHandle:
+		return "Db"
 	case nil:
 		return "Nil"
 	}
@@ -919,6 +956,8 @@ func format(v any) string {
 	case Date:
 		return x.String()
 	case DateTime:
+		return x.String()
+	case *dbHandle:
 		return x.String()
 	case float64:
 		s := strconv.FormatFloat(x, 'g', -1, 64)

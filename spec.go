@@ -174,7 +174,14 @@ func init() {
 		}
 		fd, found := in.funcs[name]
 		if !found {
-			fail(line, "Spec.try: a função '%s' não existe no projeto (só as funções do djo valem, sem as nativas)", name)
+			if i := strings.Index(name, "."); i > 0 { // "orm.model": função de um booster
+				if bo, isB := in.boosters[name[:i]]; isB {
+					fd, found = bo.funcs[name[i+1:]]
+				}
+			}
+		}
+		if !found {
+			fail(line, "Spec.try: a função '%s' não existe no projeto (valem as funções do core/ e as dos boosters, no formato \"booster.funcao\"; as nativas não)", name)
 		}
 		exprs := make([]Expr, len(args.Items))
 		for i, v := range args.Items {
@@ -274,10 +281,14 @@ func specMain(args []string, out, errw io.Writer) int {
 	asJSON := fs.Bool("json", false, "saída em JSON")
 	lang := fs.String("lang", "", "idioma das mensagens: pt (padrão) ou en (ou DJO_LANG)")
 	seed := fs.Int64("seed", 0, "embaralha a ordem com esta semente (0: ordem do arquivo)")
+	strict := fs.Bool("db-strict", false, "o Db sem banco no 1º argumento (jeito antigo) vira erro (ou DJO_DB_STRICT=1)")
 	pos, err := parseMixed(fs, args)
 	if err != nil {
 		return 2
 	}
+	prevStrict := dbStrict
+	dbStrict = *strict || os.Getenv("DJO_DB_STRICT") == "1"
+	defer func() { dbStrict = prevStrict }()
 	if len(pos) > 1 {
 		fmt.Fprintln(errw, "uso: djo spec [-e filtro] [--json] [--lang en] [--seed N] [arquivo_spec.djo | pasta]")
 		return 2

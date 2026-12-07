@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"io"
-	"strings"
 )
 
 // promise{ corpo }success{ [x] ... }error{ [e] ... }finally{ ... }
@@ -221,17 +220,21 @@ func errMap(e *djoError) *Map {
 
 func (in *Interp) startPromise(pe *PromiseExpr, env *Env) *promiseHandle {
 	h := &promiseHandle{in: in}
-	savedOut, savedGlobal, savedTx := in.out, in.global, in.promOuterTx
+	savedOut, savedGlobal, savedTx := in.out, in.global, in.promOuter
 	view := &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: env}
 	in.global = &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: savedGlobal}
 	in.prom++
-	in.promOuterTx = in.promOuterTx || in.txOpen()
+	outer := in.txSnapshot() // bancos com transação aberta fora deste promise: o bloco não os usa
+	for k := range savedTx {
+		outer[k] = true
+	}
+	in.promOuter = outer
 	defer func() {
-		in.out, in.global, in.promOuterTx = savedOut, savedGlobal, savedTx
+		in.out, in.global, in.promOuter = savedOut, savedGlobal, savedTx
 		in.prom--
 	}()
 
-	txBefore := in.txOpen()
+	txBefore := in.txSnapshot()
 	heldMark := in.promiseJobMark()
 	pendMark := len(in.pend)
 	var val any
@@ -258,9 +261,7 @@ func (in *Interp) startPromise(pe *PromiseExpr, env *Env) *promiseHandle {
 	bodyOut = capture(func() { sig = in.guard(func() { val = runBlock(pe.Body, newEnv(view)) }) })
 	bodyOK := sig == nil
 	if sig != nil { // ponto de salvamento: desfaz o que o bloco abriu
-		if !txBefore && in.txOpen() {
-			in.closeTx()
-		}
+		in.txRollbackSince(txBefore)
 		in.promiseJobDiscard(heldMark)
 		if len(in.pend) > pendMark {
 			in.pend = in.pend[:pendMark]
@@ -389,9 +390,6 @@ var promiseBlocked = map[string]bool{
 func (in *Interp) promiseGuard(name string, line int) {
 	if promiseBlocked[name] {
 		fail(line, "'%s' altera a resposta ou a sessão da página; faça isso fora do promise", name)
-	}
-	if in.promOuterTx && strings.HasPrefix(name, "Db.") {
-		fail(line, "'%s': há uma transação aberta (Db.begin) fora do promise; use o Db antes do begin ou depois do commit", name)
 	}
 }
 
