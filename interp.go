@@ -611,9 +611,27 @@ func (in *Interp) callBuiltin(b builtin, n *Call, env *Env) any {
 	}
 	args := make([]any, len(n.Args))
 	for i, a := range n.Args {
+		if bin, ok := a.(*Binary); ok && len(n.Args) == 1 {
+			args[i] = in.evalArgOp(bin, n, env)
+			continue
+		}
 		args[i] = in.eval(a, env)
 	}
 	return b.fn(in, env, n.Line, args)
+}
+
+// evalArgOp avalia uma conta usada como único argumento de uma função (len:serie * 12 é lido como
+// len:(serie * 12)). Se a conta falha por tipo, a mensagem ganha a dica dos parênteses.
+func (in *Interp) evalArgOp(bin *Binary, n *Call, env *Env) any {
+	defer func() {
+		if r := recover(); r != nil {
+			if de, ok := r.(*djoError); ok && de.Code == codeOpTypes && !strings.Contains(de.Msg, "foi lido como") {
+				de.Msg += fmt.Sprintf("; %s:... pega tudo o que vem depois, então isto foi lido como %s:(...); para usar o resultado de %s numa conta, ponha a chamada entre parênteses: (%s:x) * 2", n.Name, n.Name, n.Name, n.Name)
+			}
+			panic(r)
+		}
+	}()
+	return in.eval(bin, env)
 }
 
 // invoke executa uma função ou método; self é a instância (nil em funções).

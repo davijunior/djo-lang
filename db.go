@@ -413,6 +413,14 @@ func init() {
 			}
 			return in.newHandle(db, kindSQLite, name, "")
 		}},
+		// Db.kind:db devolve "sqlite", "postgres" ou "mysql" (um ORM gera o DDL por dialeto).
+		"kind": {1, func(in *Interp, env *Env, line int, a []any) any {
+			h, ok := a[0].(*dbHandle)
+			if !ok {
+				failc(line, codeDBFirstArg, "Db.kind: o argumento é o banco (var db = Db.open:\"arquivo.db\"), mas recebeu %s", typeName(a[0]))
+			}
+			return h.kind
+		}},
 		"close": {-1, func(in *Interp, env *Env, line int, a []any) any {
 			h, rest := in.pick(a, "Db.close", line, false)
 			if len(rest) > 0 {

@@ -121,7 +121,7 @@ A negação existe só em `not_eq`. Para negar os outros, confira uma condição
 | `Spec.fail:"mensagem"` | falha o teste e para (use para criar seus próprios matchers) |
 | `Spec.fail:{"mensagem": m, "esperado": e, "recebido": r}` | o mesmo, com esperado e recebido no relatório |
 | `Spec.skip:"motivo"` | marca o teste como pulado e para |
-| `Spec.try:"funcao":[args]` | chama uma função **do projeto** e devolve `{"ok", "value", "error", "line", "code", "data", "file"}` (os três últimos, do erro, como no `promise`); captura o erro de execução, mas deixa passar `Spec.fail` e `Spec.skip` |
+| `Spec.try:"funcao":[args]` | chama uma função **do projeto** (ou de um booster, como `"orm.model"`) e devolve `{"ok", "value", "error", "line", "code", "data", "file"}` (os três últimos, do erro, como no `promise`); captura o erro de execução, mas deixa passar `Spec.fail` e `Spec.skip` |
 | `Spec.emails:` | a lista dos e-mails que o `Mail.send` "enviou" neste teste (nada sai de verdade); veja [E-mail](15-email.md) |
 | `Spec.jobs:` `Spec.run_jobs:` `Spec.run_job:id` | os jobs que o `Job.run` enfileirou no teste (nada roda sozinho) e a execução síncrona deles; veja [Jobs](16-jobs.md) |
 | `Spec.lock_hold:"chave"` `Spec.lock_release:"chave"` | simula outra execução segurando a [trava](04-web.md#trava-por-chave-lock) (até soltar ou o fim do teste) |
@@ -133,7 +133,7 @@ A negação existe só em `not_eq`. Para negar os outros, confira uma condição
 | `Spec.post:"/caminho":corpo` `put` `patch` | o mesmo, com corpo |
 | os de rota aceitam um último argumento: um mapa de cabeçalhos | `Spec.get:"/tarefas":{"Authorization": "Bearer x"}` |
 
-`Spec.try` só chama funções que o projeto declarou (no `core/` ou no arquivo de spec), nunca as nativas, e dá erro para um nome que não existe (um erro de digitação não pode passar por "erro esperado").
+`Spec.try` só chama funções que o projeto declarou (no `core/` ou no arquivo de spec) ou de um booster (`"booster.funcao"`), nunca as nativas, e dá erro para um nome que não existe (um erro de digitação não pode passar por "erro esperado").
 
 ### Rotas e actions em processo
 

@@ -372,3 +372,14 @@ Db.exec:a:"INSERT INTO c VALUES (2)"`); err != nil || len(avisos) != 0 {
 		t.Fatalf("rollback normal: %v avisos=%q", err, avisos)
 	}
 }
+
+func TestDbKind(t *testing.T) {
+	out, err := runHandle(t, "var a = Db.open:\"k.db\"\nprint Db.kind:a")
+	if err != nil || out != "sqlite\n" {
+		t.Fatalf("Db.kind: %q %v", out, err)
+	}
+	for _, src := range []string{"print Db.kind:\"k.db\"", "print Db.kind:nil"} {
+		_, err := runHandle(t, src)
+		wantCode(t, err, "db_first_arg")
+	}
+}

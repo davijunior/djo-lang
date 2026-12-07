@@ -173,6 +173,8 @@ print len:x           // 4
 Um índice fora da lista é erro. Listas são compartilhadas: `var y = x` aponta para a
 mesma lista.
 
+**Texto também tem índice, por letras** (não por bytes), e só para ler: `"ação"[1]` é `"ç"`, `len:"ação"` é 4, e `for{ each[c in "ação"] }` percorre as letras. Índice negativo ou além do fim é erro, e `t[0] = "x"` também (o texto não muda no lugar). Para um pedaço, use `slice:texto:de:até`.
+
 ## Entrada
 
 ```
