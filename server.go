@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -379,12 +380,35 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) 
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusInternalServerError)
+	status, msg := http.StatusInternalServerError, "500 erro interno"
+	if meta.errCode == "lock_busy" { // trava ocupada: é pressão, não defeito; o cliente pode tentar de novo
+		status, msg = http.StatusServiceUnavailable, "503 ocupado, tente de novo"
+		w.Header().Set("Retry-After", strconv.Itoa(lockRetryAfter(err)))
+	}
+	w.WriteHeader(status)
 	if s.dev {
 		fmt.Fprintf(w, "<h1>Erro na página</h1><pre>%s</pre>", html.EscapeString(err.Error()+errTrace(err)))
 		return
 	}
-	fmt.Fprint(w, "500 erro interno")
+	fmt.Fprint(w, msg)
+}
+
+// lockRetryAfter sugere ao cliente quantos segundos esperar: o prazo de espera que a página usou, de 1 a 30.
+func lockRetryAfter(err error) int {
+	n := 1
+	if de, ok := err.(*djoError); ok {
+		if m, ok := de.Data.(*Map); ok {
+			if v, ok := m.get("wait_s"); ok {
+				if w, ok := v.(int64); ok && w > 1 {
+					n = int(w)
+				}
+			}
+		}
+	}
+	if n > 30 {
+		n = 30
+	}
+	return n
 }
 
 // serveCmd implementa: djo serve [-addr host:porta] [-dev] [pasta]
