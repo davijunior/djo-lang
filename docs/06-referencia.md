@@ -266,7 +266,7 @@ struct Evento
 
 var d = Date.make:2025:1:31
 print d + 1                         // 2025-02-01   (Date + Int soma dias)
-print Date.parse:"2025-03-30" - d   // 58           (Date - Date dá dias)
+print (Date.parse:"2025-03-30") - d // 58           (Date - Date dá dias)
 print d.year                        // 2025
 print d.format:"DD/MM/YYYY"         // 31/01/2025
 ```

@@ -177,6 +177,12 @@ Disponível só nas páginas servidas por `djo serve`.
 | `Http.json:valor`        | responde JSON (define o `Content-Type`) |
 | `Http.json:valor:201`    | o mesmo, com status |
 
+**Detalhes do `Http.setcookie`:**
+
+- O **valor sai codificado** (como numa URL: espaço vira `+`, `&` vira `%26`, `ç` vira `%C3%A7`) e o `Http.cookie` **decodifica de volta**. Então `Http.setcookie:"a":"x y&z=ç"` envia `a=x+y%26z%3D%C3%A7`, e na requisição seguinte `Http.cookie:"a"` devolve `x y&z=ç`.
+- O 3º argumento, se vier, **tem de ser um mapa** e só aceita a chave `"max_age"`: um Int de segundos, de 0 em diante (`0` apaga o cookie).
+- Dão **erro** (a página responde 500; sem `-dev` a mensagem vai só para o log): uma opção que não seja `max_age` (como `"expires"`), um `max_age` negativo ou que não seja Int (como `"60"`), e um 3º argumento que não seja um mapa.
+
 Os nomes curtos antigos (`query:`, `form:`, `status:`...) continuam funcionando.
 
 ### Exemplo: uma API

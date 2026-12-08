@@ -60,7 +60,7 @@ texto como número.
 print 2 + 2          // 4
 print 2 + "2"        // 4
 print "2" + "2"      // 22  (dois textos: concatena)
-print "a" + 1        // erro: "a" não é número
+print "a" + 1        // erro: não dá para usar '+' entre String e Int (use str:)
 ```
 
 Para juntar um número a um texto, use `str:`: `"id " + (str:n)`, ou, mais simples, o

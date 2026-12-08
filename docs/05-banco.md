@@ -224,4 +224,4 @@ struct Post{
   PostgreSQL ou o MySQL.
 - Erros de SQL aparecem com `-dev`; sem ele, a página mostra só um erro genérico.
 
-> **Não verificado:** parâmetros `Date`/`DateTime` em PostgreSQL e MySQL (enviados como `time.Time` UTC) ainda não foram testados contra servidores reais; no SQLite vão como texto.
+> **Verificado em 2026-12-07:** parâmetros `Date` e `DateTime` em **PostgreSQL 16** (colunas `DATE` e `TIMESTAMP`, comparados com `>=` e `<=`) funcionam; na leitura voltam como `Int` (segundos desde 1970, UTC). Em **MySQL 8.0** também (`DATE` e `DATETIME`, mesmo resultado). No SQLite vão como texto.
