@@ -35,6 +35,11 @@ const (
 	codeDBClosed       = "db_closed"
 	codeDBSameFile     = "db_same_file"
 	codeDBJobArg       = "db_job_arg"
+	codeConstAssign    = "const_assign"
+	codeConstNotConst  = "const_not_constant"
+	codeConstDup       = "const_duplicate"
+	codeConstShadow    = "const_shadow"
+	codeConstCycle     = "const_cycle"
 )
 
 // editDistance: distância de edição com troca de letras vizinhas (nmoe -> nome vale 1).
@@ -103,6 +108,9 @@ func (in *Interp) visibleNames(env *Env) []string {
 		}
 	}
 	for k := range in.funcs {
+		out = append(out, k)
+	}
+	for k := range in.constTable() {
 		out = append(out, k)
 	}
 	return out

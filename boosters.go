@@ -36,6 +36,7 @@ type booster struct {
 	priv                map[string]*FuncDecl      // funções do core/ do booster: só ele enxerga
 	structs             map[string]*StructDecl    // structs do core/ (mundo próprio, sem colidir com o projeto)
 	interfaces          map[string]*InterfaceDecl // interfaces do core/
+	consts              map[string]*constEntry    // constantes (só o booster as enxerga)
 }
 
 type boosterManifest struct {
@@ -157,7 +158,7 @@ func (in *Interp) loadBoosters(root string) error {
 			return &djoError{Line: 0, Msg: fmt.Sprintf("%s/%s: o booster.json diz '%s', mas a pasta se chama '%s'", boostersDir, e.Name(), m.Nome, e.Name())}
 		}
 		b := &booster{name: m.Nome, version: m.Versao, desc: m.Descricao, perms: map[string]bool{},
-			funcs: map[string]*FuncDecl{}, priv: map[string]*FuncDecl{},
+			funcs: map[string]*FuncDecl{}, priv: map[string]*FuncDecl{}, consts: map[string]*constEntry{},
 			structs: map[string]*StructDecl{}, interfaces: map[string]*InterfaceDecl{}}
 		for _, p := range m.Permissoes {
 			b.perms[p] = true
@@ -404,13 +405,13 @@ func checkBoosterSource(dir string) error {
 		}
 		for _, s := range prog {
 			switch s.(type) {
-			case *FuncDecl:
+			case *FuncDecl, *ConstStmt:
 			case *StructDecl, *InterfaceDecl:
 				if !internal {
 					return fmt.Errorf("%s: structs e interfaces ficam no core/ do booster", filepath.ToSlash(rel))
 				}
 			default:
-				return fmt.Errorf("%s: um booster só declara funções, structs e interfaces (código solto não vale)", filepath.ToSlash(rel))
+				return fmt.Errorf("%s: um booster só declara funções, constantes, structs e interfaces (código solto não vale)", filepath.ToSlash(rel))
 			}
 		}
 	}
@@ -587,8 +588,12 @@ func (in *Interp) loadBoosterFiles(root, dir string, files []string, b *booster)
 					return coreError(root, f, &djoError{Line: d.Line, Msg: "interfaces ficam no core/ do booster; fora dele só valem funções (f)"})
 				}
 				in.declare(d.Name, d.Line, nil, d)
+			case *ConstStmt:
+				if err := in.addConst(b.consts, d, b.funcs, b.priv); err != nil {
+					return coreError(root, f, err)
+				}
 			default:
-				return coreError(root, f, &djoError{Line: lineOf(s), Msg: "um booster só declara f, struct e interface (estas só no core/); código solto não é permitido"})
+				return coreError(root, f, &djoError{Line: lineOf(s), Msg: "um booster só declara f, const, struct e interface (estas só no core/); código solto não é permitido"})
 			}
 		}
 	}

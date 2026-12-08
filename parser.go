@@ -191,6 +191,15 @@ func (p *Parser) parseSimple() Stmt {
 		name := p.expect(IDENT, "nome da variável")
 		p.expect(Assign, "'='")
 		return &VarStmt{Name: name.Text, Init: p.parseExpr(), IsArr: t.Kind == KwArr, IsMap: t.Kind == KwMap, Line: name.Line}
+	case KwConst:
+		p.next()
+		name := p.expect(IDENT, "nome da constante")
+		p.expect(Assign, "'='")
+		init := p.parseExpr()
+		if bad, what := constImpure(init); bad != nil {
+			failc(name.Line, codeConstNotConst, "a constante '%s' só aceita valores fixos (literais, contas e outras constantes), mas %s; para um valor calculado use 'var' ou uma função", name.Text, what)
+		}
+		return &ConstStmt{Name: name.Text, Init: init, Line: name.Line}
 	case KwPrint:
 		p.next()
 		if nt := p.peek(); nt.First || nt.Kind == EOF || nt.Kind == RBrace {

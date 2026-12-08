@@ -14,6 +14,7 @@ import (
 type Env struct {
 	vars   map[string]any
 	locked map[string]string // variável -> tipo travado (vem de params tipados)
+	consts map[string]bool   // nomes declarados com const neste bloco
 	parent *Env
 	// promise: uma visão "de fora". Lê (e guarda uma cópia funda) as variáveis de src;
 	// escrever nelas é erro (o promise devolve o resultado só pelo return).
@@ -63,6 +64,7 @@ const (
 	notFound
 	typeLocked
 	outerLocked // variável de fora de um promise
+	constLocked // constante: não se reatribui
 )
 
 // assign respeita o tipo travado; devolve o tipo exigido quando recusa.
@@ -76,6 +78,9 @@ func (e *Env) assign(name string, v any) (assignResult, string) {
 		if _, ok := c.vars[name]; ok {
 			if c.outer {
 				return outerLocked, ""
+			}
+			if c.consts[name] {
+				return constLocked, ""
 			}
 			if typ, ok := c.locked[name]; ok {
 				cv, ok := coerce(typ, v)
@@ -97,6 +102,7 @@ type Interp struct {
 	stdin      *bufio.Reader
 	global     *Env
 	funcs      map[string]*FuncDecl
+	consts     map[string]*constEntry // constantes do core/ do projeto
 	structs    map[string]*StructDecl
 	interfaces map[string]*InterfaceDecl
 	depth      int
@@ -137,7 +143,7 @@ type Interp struct {
 const maxDepth = 2000
 
 func NewInterp(out io.Writer) *Interp {
-	return &Interp{out: out, stdin: bufio.NewReader(os.Stdin), root: ".", global: newEnv(nil), funcs: map[string]*FuncDecl{}, structs: map[string]*StructDecl{}, interfaces: map[string]*InterfaceDecl{}}
+	return &Interp{out: out, stdin: bufio.NewReader(os.Stdin), root: ".", global: newEnv(nil), funcs: map[string]*FuncDecl{}, consts: map[string]*constEntry{}, structs: map[string]*StructDecl{}, interfaces: map[string]*InterfaceDecl{}}
 }
 
 func (in *Interp) Run(prog []Stmt) (err error) {
@@ -207,7 +213,23 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 	switch n := s.(type) {
 	case *FuncDecl, *StructDecl, *InterfaceDecl:
 		// já registradas em execBlock
+	case *ConstStmt:
+		if _, dup := env.vars[n.Name]; dup && !in.Echo {
+			failc(n.Line, codeConstDup, "'%s' já foi declarado neste bloco", n.Name)
+		}
+		in.checkNotShadow(n.Name, n.Line)
+		v := in.eval(n.Init, env)
+		env.vars[n.Name] = v
+		delete(env.locked, n.Name)
+		if env.consts == nil {
+			env.consts = map[string]bool{}
+		}
+		env.consts[n.Name] = true
 	case *VarStmt:
+		in.checkNotShadow(n.Name, n.Line)
+		if env.consts[n.Name] && !in.Echo {
+			failc(n.Line, codeConstDup, "'%s' já é uma constante neste bloco", n.Name)
+		}
 		v := in.evalValue(n.Init, env)
 		if n.IsArr {
 			if _, ok := v.(*Array); !ok {
@@ -222,14 +244,17 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 			env.locked[n.Name] = "Map"
 		}
 		env.vars[n.Name] = v
+		delete(env.consts, n.Name)
 	case *AssignStmt:
 		v := in.evalValue(n.Value, env)
 		if n.Member != nil {
+			in.checkConstRoot(n.Member.X, env, n.Line)
 			in.checkOuterRoot(n.Member.X, env, n.Line)
 			in.setField(n.Member, v, env)
 			break
 		}
 		if n.Target != nil {
+			in.checkConstRoot(n.Target.X, env, n.Line)
 			in.checkOuterRoot(n.Target.X, env, n.Line)
 			if m, ok := in.eval(n.Target.X, env).(*Map); ok {
 				m.set(mapKey(in.eval(n.Target.Idx, env), n.Line), v)
@@ -246,6 +271,8 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 			fail(n.Line, "'%s' é %s e não pode receber %s", n.Name, typ, typeName(v))
 		case outerLocked:
 			fail(n.Line, outerMsg, n.Name)
+		case constLocked:
+			failc(n.Line, codeConstAssign, "'%s' é uma constante e não pode receber outro valor", n.Name)
 		}
 	case *IncStmt:
 		if n.Member != nil {
@@ -277,6 +304,8 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 			fail(n.Line, "'%s' é %s e não pode receber %s", n.Name, typ, typeName(nv))
 		} else if res == outerLocked {
 			fail(n.Line, outerMsg, n.Name)
+		} else if res == constLocked {
+			failc(n.Line, codeConstAssign, "'%s' é uma constante e não pode ser alterada", n.Name)
 		}
 	case *LockStmt:
 		if v, returned := in.execLock(n, env); returned {
@@ -471,7 +500,18 @@ func (in *Interp) eval(e Expr, env *Env) any {
 		return nil
 	case *Ident:
 		v, ok := env.get(n.Name)
+		if ok {
+			switch v.(type) {
+			case *Array, *Map:
+				if in.isConstName(n.Name, env) {
+					v = deepCopy(v) // a constante nunca sai por referência
+				}
+			}
+		}
 		if !ok {
+			if cv, isC := in.lookupConst(n.Name); isC {
+				return constRead(cv)
+			}
 			if _, isFn := in.funcs[n.Name]; isFn {
 				fail(n.Line, "'%s' é uma função; para chamar use '%s:'", n.Name, n.Name)
 			}
@@ -571,6 +611,13 @@ func (in *Interp) eval(e Expr, env *Env) any {
 }
 
 func (in *Interp) call(n *Call, env *Env) any {
+	if (n.Name == "push" || n.Name == "del") && len(n.Args) > 0 {
+		if id, ok := n.Args[0].(*Ident); ok && in.isConstName(id.Name, env) {
+			if _, own := in.funcs[n.Name]; !own { // função do usuário com o mesmo nome tem prioridade
+				failc(n.Line, codeConstAssign, "'%s' é uma constante e não pode ser alterada (%s)", id.Name, n.Name)
+			}
+		}
+	}
 	if in.cur != nil { // dentro de um booster: só enxerga as próprias funções (o core não)
 		if fd, ok := in.cur.funcs[n.Name]; ok {
 			return in.invoke(fd, n.Name, n.Args, env, nil, n.Line)
@@ -667,6 +714,7 @@ func (in *Interp) invoke(fd *FuncDecl, label string, args []Expr, env *Env, self
 		if !ok {
 			fail(line, "o parâmetro '%s' de '%s' deve ser %s, mas recebeu %s%s", p.Name, label, p.Type, typeName(raw), hint(p.Type, raw))
 		}
+		in.checkNotShadow(p.Name, line)
 		local.vars[p.Name] = v
 		if p.Type != "Any" {
 			local.locked[p.Name] = p.Type
