@@ -25,6 +25,8 @@ Funções suas com o mesmo nome têm prioridade sobre as da linguagem.
 | `keys:m` `values:m` | chaves / valores de um mapa, em lista |
 | `has:m:chave`       | o mapa tem a chave? |
 | `del:m:chave`       | apaga a chave (`true` se existia) |
+| `drop:lista:i`      | tira o item da posição `i` (de 0) e o devolve; posição que não existe é erro |
+| `drop:m:chave`      | tira a chave do mapa e devolve o valor (`nil` se ela não existia) |
 
 ### Texto
 
