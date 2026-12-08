@@ -209,7 +209,7 @@ Dom.mount:"#app":{"add": add, "marcar": marcar}
 
 As expressões são um subconjunto seguro (sem `eval`): nomes de state, `.campo`, `[i]`, números, textos, `true/false/null`, `! - * / % + - < > <= >= == != && || ??` e `a ? b : c`. Sem chamadas de função: para calcular, use `State.computed`. `Dom.unmount:"#app"` desliga tudo.
 
-`drop:lista:i` remove o item de índice `i` (negativo conta do fim) e devolve o item removido, ou `nil` se o índice não existe.
+`drop:lista:i` tira o item da posição `i` e o devolve; posição que não existe é erro. `drop:mapa:chave` tira a chave e devolve o valor (`nil` se não existia). Igual ao `drop` da linguagem.
 
 `push`, `drop` e `del` sobre um `state`, e `item.campo = x` dentro de `for each[item in estado]`, avisam o state sozinhos.
 

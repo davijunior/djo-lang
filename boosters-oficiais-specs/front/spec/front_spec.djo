@@ -234,6 +234,6 @@ f it_script_state_item_do_for_avisa_o_state
     expect.include:(js:fonte):"t.ok = true; djo_State_touch(\"todos\");"
 
 f it_script_drop_remove_item_e_avisa_o_state
-    var fonte = "state lista = [1, 2]\n\nf vai\n    drop:lista:0\n    var x = drop:[5, 6]:-1\n"
+    var fonte = "state lista = [1, 2]\n\nf vai\n    drop:lista:0\n    var x = drop:[5, 6]:1\n"
     expect.include:(js:fonte):"djo_drop(djo_State_get(\"lista\"), 0); djo_State_touch(\"lista\");"
     expect.include:(js:fonte):"const djo_drop ="

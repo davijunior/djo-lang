@@ -69,7 +69,7 @@ f rt_all
         "keys": "const djo_keys = (m) => Object.keys(m);",
         "values": "const djo_values = (m) => Object.values(m);",
         "has": "const djo_has = (m, k) => Object.prototype.hasOwnProperty.call(m, k);",
-        "drop": "const djo_drop = (a, i) => { if (!Array.isArray(a)) throw new Error('drop: espera uma lista'); const k = i < 0 ? a.length + i : i; if (!Number.isInteger(k) || k < 0 || k >= a.length) return null; return a.splice(k, 1)[0]; };",
+        "drop": "const djo_drop = (a, k) => { if (Array.isArray(a)) { if (!Number.isInteger(k)) throw new Error('drop em lista espera a posição (Int)'); if (k < 0 || k >= a.length) throw new Error('drop: a posição ' + k + ' não existe (a lista tem ' + a.length + ' itens)'); return a.splice(k, 1)[0]; } if (a && typeof a === 'object') { if (!Object.prototype.hasOwnProperty.call(a, k)) return null; const v = a[k]; delete a[k]; return v; } throw new Error('drop espera uma lista ou um map'); };",
         "del": "const djo_del = (m, k) => { const t = Object.prototype.hasOwnProperty.call(m, k); delete m[k]; return t; };",
         "range": "const djo_range = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);",
         "str": "const djo_str = (x) => x == null ? 'nil' : typeof x === 'object' ? JSON.stringify(x) : String(x);",
