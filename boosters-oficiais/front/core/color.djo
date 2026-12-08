@@ -1,0 +1,198 @@
+// Color.* no .djo.style: as contas são feitas na compilação.
+// As mesmas fórmulas existem em runtime.djo (JS) para o .djo.script: se mudar uma, mude a outra.
+
+f co_digits
+    return "0123456789abcdef"
+
+// "#1a73e8" ou "#fff" -> [26, 115, 232]
+f co_parse
+    params[c]
+    var h = lower:(trim:(str:c))
+    if
+        cond[starts:h:"#"]
+        h = slice:h:1
+    if
+        cond[(len:h) == 3]
+        h = (slice:h:0:1) + (slice:h:0:1) + (slice:h:1:2) + (slice:h:1:2) + (slice:h:2:3) + (slice:h:2:3)
+    if
+        cond[(len:h) != 6]
+        reject:"color":("cor inválida: " + (str:c))
+    arr v = []
+    for
+        each[i in range:0:6]
+            var d = index:(co_digits:):(slice:h:i:(i + 1))
+            if
+                cond[d < 0]
+                reject:"color":("cor inválida: " + (str:c))
+            push:v:d
+    return [v[0] * 16 + v[1], v[2] * 16 + v[3], v[4] * 16 + v[5]]
+
+f co_byte
+    params[x]
+    return int:(round:(max:0:(min:255:x)):0)
+
+f co_hex2
+    params[x]
+    var n = co_byte:x
+    var d = co_digits:
+    return (slice:d:(n / 16):(n / 16 + 1)) + (slice:d:(n % 16):(n % 16 + 1))
+
+f co_tohex
+    params[r, g, b]
+    return "#" + (co_hex2:r) + (co_hex2:g) + (co_hex2:b)
+
+f co_n
+    params[x]
+    return st_numtxt:x
+
+// [h, s, l] com tudo entre 0 e 1
+f co_tohsl
+    params[c]
+    var rgb = co_parse:c
+    var r = rgb[0] / 255.0
+    var g = rgb[1] / 255.0
+    var b = rgb[2] / 255.0
+    var mx = max:r:(max:g:b)
+    var mn = min:r:(min:g:b)
+    var l = (mx + mn) / 2.0
+    var h = 0.0
+    var s = 0.0
+    if
+        cond[mx != mn]
+        var d = mx - mn
+        s = pick[l > 0.5 ; d / (2.0 - mx - mn) ; d / (mx + mn)]
+        if
+            cond[mx == r]
+            h = (g - b) / d + pick[g < b ; 6.0 ; 0.0]
+        elif
+            cond[mx == g]
+            h = (b - r) / d + 2.0
+        else
+            h = (r - g) / d + 4.0
+        h = h / 6.0
+    return [h, s, l]
+
+f co_hue
+    params[p, q, t0]
+    var t = t0
+    if
+        cond[t < 0.0]
+        t = t + 1.0
+    if
+        cond[t > 1.0]
+        t = t - 1.0
+    if
+        cond[t < 1.0 / 6.0]
+        return p + (q - p) * 6.0 * t
+    if
+        cond[t < 1.0 / 2.0]
+        return q
+    if
+        cond[t < 2.0 / 3.0]
+        return p + (q - p) * (2.0 / 3.0 - t) * 6.0
+    return p
+
+f co_fromhsl
+    params[h, s, l]
+    if
+        cond[s == 0.0]
+        return co_tohex:(l * 255.0):(l * 255.0):(l * 255.0)
+    var q = pick[l < 0.5 ; l * (1.0 + s) ; l + s - l * s]
+    var p = 2.0 * l - q
+    return co_tohex:((co_hue:p:q:(h + 1.0 / 3.0)) * 255.0):((co_hue:p:q:h) * 255.0):((co_hue:p:q:(h - 1.0 / 3.0)) * 255.0)
+
+f co_shift
+    params[c, delta]
+    var x = co_tohsl:c
+    return co_fromhsl:x[0]:x[1]:(max:0.0:(min:1.0:(x[2] + delta)))
+
+f co_need
+    params[nome, args, a, b]
+    if
+        cond[(len:args) < a or (len:args) > b]
+        reject:"color":(nome + " espera " + (pick[a == b ; str:a ; (str:a) + " a " + (str:b)]) + " argumento(s)")
+
+// nome: o que veio depois de "Color."; args: valores já avaliados do estilo
+f co_call
+    params[nome, args]
+    if
+        cond[nome == "hsl"]
+        co_need:nome:args:3:4
+        var base = (co_n:args[0]) + ", " + (co_n:args[1]) + "%, " + (co_n:args[2]) + "%"
+        if
+            cond[(len:args) == 4]
+            return "hsla(" + base + ", " + (co_n:args[3]) + ")"
+        return "hsl(" + base + ")"
+    if
+        cond[nome == "rgb"]
+        co_need:nome:args:3:4
+        var base = (str:(co_byte:args[0])) + ", " + (str:(co_byte:args[1])) + ", " + (str:(co_byte:args[2]))
+        if
+            cond[(len:args) == 4]
+            return "rgba(" + base + ", " + (co_n:args[3]) + ")"
+        return "rgb(" + base + ")"
+    if
+        cond[nome == "to_rgb"]
+        co_need:nome:args:1:1
+        var c = co_parse:args[0]
+        return "rgb(" + (str:c[0]) + ", " + (str:c[1]) + ", " + (str:c[2]) + ")"
+    if
+        cond[nome == "to_hex"]
+        co_need:nome:args:3:3
+        return co_tohex:args[0]:args[1]:args[2]
+    if
+        cond[nome == "alpha"]
+        co_need:nome:args:2:2
+        var c = co_parse:args[0]
+        return "rgba(" + (str:c[0]) + ", " + (str:c[1]) + ", " + (str:c[2]) + ", " + (co_n:args[1]) + ")"
+    if
+        cond[nome == "add"]
+        co_need:nome:args:2:2
+        var c = co_parse:args[0]
+        var v = c[0] * 65536 + c[1] * 256 + c[2] + (int:args[1])
+        v = ((v % 16777216) + 16777216) % 16777216
+        return co_tohex:(v / 65536):((v / 256) % 256):(v % 256)
+    if
+        cond[nome == "lighten"]
+        co_need:nome:args:2:2
+        return co_shift:args[0]:(args[1] / 100.0)
+    if
+        cond[nome == "darken"]
+        co_need:nome:args:2:2
+        return co_shift:args[0]:(0.0 - args[1] / 100.0)
+    if
+        cond[nome == "mix"]
+        co_need:nome:args:2:3
+        var w = pick[(len:args) == 3 ; args[2] ; 50] / 100.0
+        var x = co_parse:args[0]
+        var y = co_parse:args[1]
+        return co_tohex:(x[0] * w + y[0] * (1.0 - w)):(x[1] * w + y[1] * (1.0 - w)):(x[2] * w + y[2] * (1.0 - w))
+    if
+        cond[nome == "contrast"]
+        co_need:nome:args:1:1
+        var c = co_parse:args[0]
+        var yiq = (c[0] * 299 + c[1] * 587 + c[2] * 114) / 1000.0
+        return pick[yiq >= 128.0 ; "#000000" ; "#ffffff"]
+    reject:"color":("Color." + nome + " não existe no .djo.style (existem: hsl rgb to_rgb to_hex alpha add lighten darken mix contrast)")
+
+// valores do estilo viram números/textos simples antes da conta
+f st_color
+    params[p, fn, args]
+    arr plano = []
+    for
+        each[a in args]
+            var k = st_kind:a
+            if
+                cond[k == "dim"]
+                push:plano:a["n"]
+            elif
+                cond[k == "q"]
+                push:plano:a["q"]
+            else
+                push:plano:a
+    return promise{
+        return co_call:fn["t"]:plano
+    }error{
+        [e]
+        sc_fail:fn:("Color." + fn["t"] + ": " + e["msg"])
+    }

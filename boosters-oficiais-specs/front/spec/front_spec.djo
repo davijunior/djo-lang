@@ -1,0 +1,239 @@
+// Specs do booster front (rodam num projeto com o front e o expect instalados; veja front_spec_test.go).
+
+f js
+    params[fonte[String]]
+    var r = front.script:fonte:"t.djo.script"
+    if
+        cond[not r["ok"]]
+        return "ERRO " + (str:r["linha"]) + ": " + r["erro"]
+    return r["code"]
+
+f css
+    params[fonte[String]]
+    var r = front.style:fonte:"t.djo.style"
+    if
+        cond[not r["ok"]]
+        return "ERRO " + (str:r["linha"]) + ": " + r["erro"]
+    return r["code"]
+
+// --- script ---
+
+f it_script_funcao_e_chamada
+    expect.include:(js:"f soma\n    params[a, b]\n    return a + b\nprint soma:1:2\n"):"function soma(a, b) {\n  return a + b;\n}"
+    expect.include:(js:"f soma\n    params[a, b]\n    return a + b\nprint soma:1:2\n"):"console.log(soma(1, 2));"
+
+f it_script_operadores
+    expect.include:(js:"var x = 1 == 2 and not (3 != 4)\n"):"let x = 1 === 2 && !(3 !== 4);"
+    expect.include:(js:"var x = a ?? 0\n"):"let x = a ?? 0;"
+    expect.include:(js:"var x = pick[a ; 1 ; 2]\n"):"let x = a ? 1 : 2;"
+    expect.include:(js:"var x = y == nil\n"):"let x = y == null;"
+
+f it_script_texto_com_crase
+    expect.include:(js:"var t = `oi {nome}, {1 + 2}`\n"):"let t = `oi ${nome}, ${1 + 2}`;"
+
+f it_script_if_for_while_match
+    var a = js:"if\n    cond[x]\n    print 1\nelif\n    cond[y]\n    print 2\nelse\n    print 3\n"
+    expect.include:a:"if (x) {"
+    expect.include:a:"} else if (y) {"
+    expect.include:a:"} else {"
+    expect.include:(js:"for{ each[i in range:0:3] print i }\n"):"for (let i = 0; i < 3; i++) {"
+    expect.include:(js:"for{ each[k, v in m] print k }\n"):"for (const [k, v] of djo_each2(m)) {"
+    expect.include:(js:"while{ cond[i < 3] params[var i = 0] i++ }\n"):"while (i < 3) {"
+    expect.include:(js:"match\n    val[n]\n    case[1, 2] print 1\n    else print 3\n"):"case 1:\n  case 2: {"
+
+f it_script_async_sozinho
+    // Http.* faz a função virar async e quem a chama ganha await (mesmo declarada depois)
+    var r = js:"f a\n    return b:\nf b\n    return Http.get:\"/x\"\nvar v = a:\n"
+    expect.include:r:"async function a() {"
+    expect.include:r:"return await b();"
+    expect.include:r:"let v = await a();"
+
+f it_script_promise
+    var r = js:"promise{\n    reject:\"x\":\"falhou\"\n}error{\n    [e]\n    print e[\"msg\"]\n}finally{\n    print 1\n}\n"
+    expect.include:r:"djo_err(__e)"
+    expect.include:r:"} finally {"
+
+f it_script_on
+    expect.include:(js:"on{\n    params[el[\"#b\"], ev[\"click\"], [e]]\n    print 1\n}\n"):"djo_Dom_on(\"#b\", \"click\", (e) => {"
+
+f it_script_element_estilo
+    var r = js:"f f1\n    params[e[Element]]\n    e.border.radius:\"8px\"\n    e.border:{\"width\": 1}\n"
+    expect.include:r:"djo_css(e, \"border-radius\", \"8px\");"
+    expect.include:r:"djo_css(e, \"border\", { \"width\": 1 });"
+    // fora de Element é método comum do JS
+    expect.include:(js:"var x = 1\nx.border.radius:2\n"):"x.border.radius(2);"
+
+f it_script_storage_e_cookie
+    var r = js:"var c = Store.get:\"cor\" ?? Cookie.get:\"cor\" ?? \"red\"\nCookie.set:\"cor\":c:{\"days\": 30}\n"
+    expect.include:r:"djo_Store_get(\"cor\") ?? djo_Cookie_get(\"cor\") ?? \"red\""
+    expect.include:r:"const djo_Cookie_set"
+
+f it_script_so_helpers_usados
+    var r = js:"print 1\n"
+    expect.eq:(contains:r:"djo_"):false
+
+f it_script_erros_tem_linha
+    expect.include:(js:"var a = 1\nvar = 2\n"):"ERRO 2:"
+    expect.include:(js:"print 1\nelse\n"):"'else' sem um 'if' antes"
+    expect.include:(js:"Dom.nada:1\n"):"Dom.nada não existe"
+    expect.include:(js:"var t = `{}`\n"):"vazio"
+
+// --- style ---
+
+f it_style_variaveis_e_contas
+    var r = css:"var gap = 8px\nrule{\n    sel[\".a\"]\n    padding:gap * 2:gap\n    margin:-gap\n}\n"
+    expect.include:r:".a {\n  padding: 16px 8px;\n  margin: -8px;\n}"
+
+f it_style_aninhamento_e_media
+    var r = css:"rule{\n    sel[\".a\"]\n    color:red\n    rule{\n        sel[\"&:hover\", \"b\"]\n        color:blue\n    }\n    media{\n        query[\"(max-width: 600px)\"]\n        color:green\n    }\n}\n"
+    expect.include:r:".a {\n  color: red;\n}"
+    expect.include:r:".a:hover, .a b {\n  color: blue;\n}"
+    expect.include:r:"@media (max-width: 600px) {\n  .a {\n    color: green;\n  }\n}"
+
+f it_style_mixin_if_for
+    var r = css:"f caixa\n    params[r = 4px]\n    border-radius:r\nrule{\n    sel[\".a\"]\n    caixa:\n}\nrule{\n    sel[\".b\"]\n    caixa:10px\n}\nfor{\n    each[n in range:1:3]\n    rule{\n        sel[`.m{n}`]\n        margin:n * 2px\n    }\n}\nif\n    cond[1 == 2]\n    rule{\n        sel[\".nunca\"]\n        color:red\n    }\nelse\n    rule{\n        sel[\".sempre\"]\n        color:red\n    }\n"
+    expect.include:r:".a {\n  border-radius: 4px;\n}"
+    expect.include:r:".b {\n  border-radius: 10px;\n}"
+    expect.include:r:".m1 {\n  margin: 2px;\n}"
+    expect.include:r:".m2 {\n  margin: 4px;\n}"
+    expect.include:r:".sempre"
+    expect.eq:(contains:r:".nunca"):false
+
+f it_style_calc_e_funcoes
+    var r = css:"var w = 100%\nrule{\n    sel[\".a\"]\n    width:w - 2rem\n    box-shadow:0:0:4px:rgba(0, 0, 0, 0.5)\n    transition:opacity:0.2s, color:1s\n}\n"
+    expect.include:r:"width: calc(100% - 2rem);"
+    expect.include:r:"box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);"
+    expect.include:r:"transition: opacity 0.2s, color 1s;"
+
+f it_style_keyframes_e_font_face
+    var r = css:"keyframes{\n    name[\"p\"]\n    rule{\n        sel[\"from\"]\n        opacity:0\n    }\n}\nat{\n    head[\"@font-face\"]\n    font-family:\"X\"\n}\n"
+    expect.include:r:"@keyframes p {\n  from {\n    opacity: 0;\n  }\n}"
+    expect.include:r:"@font-face {\n  font-family: \"X\";\n}"
+
+f it_style_erros_tem_linha
+    expect.include:(css:"rule{\n    sel[\".a\"]\n    color\n}\n"):"ERRO 3:"
+    expect.include:(css:"color:red\n"):"fora de um rule"
+    expect.include:(css:"rule{\n    sel[\".a\"]\n    width:2px * 3px\n}\n"):"não dá para usar"
+
+f it_script_dom_get_id_class_element
+    var fonte = "f main\n    var t = Dom.get.id:\"titulo\"\n    t.color:\"red\"\n    var cs = Dom.get.class:\"card\"\n    var ps = Dom.get.element:\"p\"\n"
+    expect.include:(js:fonte):"let t = djo_Dom_get_id(\"titulo\");"
+    expect.include:(js:fonte):"djo_css(t, \"color\", \"red\");"
+    expect.include:(js:fonte):"let cs = djo_Dom_get_class(\"card\");"
+    expect.include:(js:fonte):"let ps = djo_Dom_get_element(\"p\");"
+
+f it_script_for_sobre_lista_de_elementos
+    var fonte = "var bs = Dom.get.class:\"cor\"\nfor\n    each[b in bs]\n        b.border.color:\"red\"\n"
+    expect.include:(js:fonte):"djo_css(b, \"border-color\", \"red\");"
+
+f it_script_texto_com_maior_sem_escape_unicode
+    expect.include:(js:"var m = Dom.get:\"#menu > a\"\n"):"djo_Dom_get(\"#menu > a\")"
+
+f it_script_css_sub_propriedade_no_runtime
+    expect.include:(js:"f c\n    params[e[Element]]\n    e.background:\"color:red\"\n"):"const subs = { background:"
+
+f it_script_on_params_em_varias_linhas
+    var fonte = "on{\n    params[\n        el[\"#b\"],\n        ev[\"click\"],\n        [e]\n    ]\n    print 1\n}\n"
+    expect.include:(js:fonte):"djo_Dom_on(\"#b\", \"click\", (e) => {"
+
+f it_script_on_sem_params_e_erro
+    expect.include:(js:"on{\n    el[\"#b\"]\n    ev[\"click\"]\n    print 1\n}\n"):"ERRO"
+
+f it_script_async_chama_sem_esperar
+    var fonte = "f anima\n    Time.sleep:10\n\nasync:anima\nprint 1\n"
+    expect.include:(js:fonte):"(async () => { try { await anima(); } catch (e) { console.error(e); } })();"
+    expect.include:(js:"async:naoexiste:1\n"):"ERRO"
+
+// --- Color ---
+
+f it_style_color_calcula_na_compilacao
+    var fonte = "var base = #1a73e8\nrule{\n    sel[\".t\"]\n    color:Color.lighten:base:10\n    background-color:Color.hsl:120:80%:45%\n    border-color:Color.alpha:base:0.3\n    fill:Color.contrast:#102030\n}\n"
+    expect.include:(css:fonte):"color: #488fed;"
+    expect.include:(css:fonte):"background-color: hsl(120, 80%, 45%);"
+    expect.include:(css:fonte):"border-color: rgba(26, 115, 232, 0.3);"
+    expect.include:(css:fonte):"fill: #ffffff;"
+
+f it_style_color_add_da_a_volta
+    var fonte = "rule{\n    sel[\".t\"]\n    --a:Color.add:#999000:1\n    --b:Color.add:#ffffff:1\n    --c:Color.add:#000000:-1\n}\n"
+    expect.include:(css:fonte):"--a: #999001;"
+    expect.include:(css:fonte):"--b: #000000;"
+    expect.include:(css:fonte):"--c: #ffffff;"
+
+f it_style_color_erros_tem_linha
+    expect.include:(css:"rule{\n    sel[\".t\"]\n    color:Color.lighten:\"nao-e-cor\":10\n}\n"):"ERRO 3"
+    expect.include:(css:"rule{\n    sel[\".t\"]\n    color:Color.inexistente:1\n}\n"):"não existe no .djo.style"
+    expect.include:(css:"rule{\n    sel[\".t\"]\n    color:Color.lighten:#fff\n}\n"):"espera 2 argumento"
+
+f it_script_color_vira_chamada_do_runtime
+    var fonte = "var a = Color.lighten:\"#1a73e8\":10\nvar b = Color.hsl:120:80:45\nvar c = Color.add:\"#999000\":1\n"
+    expect.include:(js:fonte):"let a = djo_Color_lighten(\"#1a73e8\", 10);"
+    expect.include:(js:fonte):"let b = djo_Color_hsl(120, 80, 45);"
+    expect.include:(js:fonte):"const djo_Color__fromhsl ="
+    expect.include:(js:fonte):"let c = djo_Color_add(\"#999000\", 1);"
+
+f it_script_color_inexistente_e_erro
+    expect.include:(js:"var a = Color.brilho:\"#fff\"\n"):"não existe no .djo.script"
+
+// --- tempo e animação ---
+
+f it_script_time_frames_debounce_throttle
+    var fonte = "f q\n    params[t]\n    print t\n\nvar h = Time.frames:q\nvar d = Time.debounce:300:q\nvar t = Time.throttle:100:q\nTime.stop:h\n"
+    expect.include:(js:fonte):"let h = djo_Time_frames(q);"
+    expect.include:(js:fonte):"let d = djo_Time_debounce(300, q);"
+    expect.include:(js:fonte):"let t = djo_Time_throttle(100, q);"
+    expect.include:(js:fonte):"cancelAnimationFrame(id.id)"
+
+f it_script_anim_tween_espera_sozinho
+    var fonte = "f v\n    params[x]\n    print x\n\nf vai\n    Anim.tween:0:10:500:v:\"ease_out\"\n    print \"fim\"\n"
+    expect.include:(js:fonte):"async function vai() {"
+    expect.include:(js:fonte):"await djo_Anim_tween(0, 10, 500, v, \"ease_out\");"
+
+f it_script_anim_inexistente_e_erro
+    expect.include:(js:"Anim.girar:1\n"):"não existe no .djo.script"
+
+// --- state ---
+
+f it_script_state_declara_le_e_atribui
+    var fonte = "state count = 0\nstate user = {\"name\": \"Ana\"}\n\nf soma\n    count += 1\n    count++\n    count = count * 2\n    user.name = \"Davi\"\n    user.tags.push:\"x\"\n    var n = count\n"
+    expect.include:(js:fonte):"djo_State_init(\"count\", 0);"
+    expect.include:(js:fonte):"djo_State_set(\"count\", djo_State_get(\"count\") + 1);"
+    expect.include:(js:fonte):"djo_State_set(\"count\", djo_State_get(\"count\") * 2);"
+    expect.include:(js:fonte):"djo_State_get(\"user\").name = \"Davi\"; djo_State_touch(\"user\");"
+    expect.include:(js:fonte):"djo_State_get(\"user\").tags.push(\"x\"); djo_State_touch(\"user\");"
+    expect.include:(js:fonte):"let n = djo_State_get(\"count\");"
+
+f it_script_state_nome_nao_pode_ser_reusado
+    expect.include:(js:"state a = 1\nvar a = 2\n"):"já é um state"
+    expect.include:(js:"state a = 1\nf g\n    params[a]\n    return a\n"):"já é um state"
+    expect.include:(js:"state a = 1\nfor\n    each[a in [1]]\n        print a\n"):"já é um state"
+    expect.include:(js:"state a = 1\nprint a:1\n"):"é um state, não uma função"
+
+f it_script_state_namespace
+    var fonte = "f dobro\n    return (State.get:\"n\") * 2\n\nState.computed:\"d\":dobro\nState.persist:\"n\":\"store\"\nState.flush:\n"
+    expect.include:(js:fonte):"djo_State_computed(\"d\", dobro);"
+    expect.include:(js:fonte):"djo_State_persist(\"n\", \"store\");"
+    expect.include:(js:fonte):"const djo_State_watch ="
+    expect.include:(js:fonte):"const djo_Store_get ="
+
+// --- Dom reativo ---
+
+f it_script_dom_mount_e_unmount
+    var fonte = "state n = 0\n\nf soma\n    params[e]\n    n += 1\n\nDom.mount:\"#app\":{\"soma\": soma}\nDom.unmount:\"#app\"\n"
+    expect.include:(js:fonte):"djo_Dom_mount(\"#app\", { \"soma\": soma });"
+    expect.include:(js:fonte):"djo_Dom_unmount(\"#app\");"
+    expect.include:(js:fonte):"const djo_Dom__expr ="
+    expect.include:(js:fonte):"const djo_State_watch ="
+
+f it_script_state_push_e_del_avisam_o_state
+    var fonte = "state lista = []\nstate mapa = {}\n\nf vai\n    push:lista:1\n    del:mapa:\"a\"\n"
+    expect.include:(js:fonte):"djo_push(djo_State_get(\"lista\"), 1); djo_State_touch(\"lista\");"
+    expect.include:(js:fonte):"djo_del(djo_State_get(\"mapa\"), \"a\"); djo_State_touch(\"mapa\");"
+
+f it_script_state_item_do_for_avisa_o_state
+    var fonte = "state todos = []\n\nf vai\n    for\n        each[t in todos]\n        t.ok = true\n"
+    expect.include:(js:fonte):"t.ok = true; djo_State_touch(\"todos\");"
+
+f it_script_drop_remove_item_e_avisa_o_state
+    var fonte = "state lista = [1, 2]\n\nf vai\n    drop:lista:0\n    var x = drop:[5, 6]:1\n"
+    expect.include:(js:fonte):"djo_drop(djo_State_get(\"lista\"), 0); djo_State_touch(\"lista\");"
+    expect.include:(js:fonte):"const djo_drop ="

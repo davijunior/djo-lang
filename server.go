@@ -168,6 +168,9 @@ func hidden(urlPath string) bool {
 	if urlPath == "/core" || strings.HasPrefix(urlPath, "/core/") || urlPath == "/boosters" || strings.HasPrefix(urlPath, "/boosters/") {
 		return true // o core do sistema e os boosters nunca são servidos
 	}
+	if frontKind(urlPath) != "" {
+		return true // o fonte do front-end (.djo.script, .djo.style) nunca é servido cru
+	}
 	for _, seg := range strings.Split(urlPath, "/") {
 		if strings.HasPrefix(seg, ".") || strings.HasPrefix(seg, "_") || strings.HasPrefix(seg, "[") {
 			return true
@@ -226,6 +229,13 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 			if isFile(full + ext) {
 				file = full + ext
 				break
+			}
+		}
+		if file == "" {
+			if src := s.frontSource(filepath.Dir(full), filepath.Base(full)); src != "" {
+				metaOf(r).route = filepath.ToSlash(strings.TrimPrefix(src, s.realRoot+string(filepath.Separator)))
+				s.serveFront(w, r, src)
+				return
 			}
 		}
 	}

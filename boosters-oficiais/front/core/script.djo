@@ -1,0 +1,1403 @@
+// Compilador do .djo.script: lê a sintaxe da djo e escreve JavaScript (módulo ES).
+// Um passo só: cada função de parse devolve o JS pronto. Uma expressão volta como
+// {"c": código, "p": precedência, ...}. A precedência decide onde entram parênteses.
+
+// ---------- tokens ----------
+
+f sc_peek
+    params[p]
+    return p["toks"][p["pos"]]
+
+f sc_at
+    params[p, off[Int]]
+    var i = p["pos"] + off
+    var n = len:p["toks"]
+    if
+        cond[i >= n]
+        return p["toks"][n - 1]
+    return p["toks"][i]
+
+f sc_next
+    params[p]
+    var t = p["toks"][p["pos"]]
+    if
+        cond[t["k"] != "eof"]
+        p["pos"] = p["pos"] + 1
+    return t
+
+f sc_fail
+    params[t, msg[String]]
+    reject:"front":msg:{"line": t["l"]}
+
+f sc_sym
+    params[t, s[String]]
+    return t["k"] == "sym" and t["t"] == s
+
+f sc_id
+    params[t, s[String]]
+    return t["k"] == "id" and t["t"] == s
+
+f sc_describe
+    params[t]
+    if
+        cond[t["k"] == "eof"]
+        return "o fim do arquivo"
+    if
+        cond[t["k"] == "tpl"]
+        return "um texto com crase"
+    if
+        cond[t["k"] == "str"]
+        return "um texto"
+    return "'" + t["t"] + "'"
+
+f sc_expect
+    params[p, s[String]]
+    var t = sc_peek:p
+    if
+        cond[not (sc_sym:t:s)]
+        sc_fail:t:("esperava '" + s + "', encontrei " + (sc_describe:t))
+    return sc_next:p
+
+f sc_ident
+    params[p, what[String]]
+    var t = sc_peek:p
+    if
+        cond[t["k"] != "id"]
+        sc_fail:t:("esperava " + what + ", encontrei " + (sc_describe:t))
+    return sc_next:p
+
+f sc_expr
+    params[c, prec]
+    return {"c": c, "p": prec}
+
+f sc_wrap
+    params[e, min]
+    if
+        cond[e["p"] < min]
+        return "(" + e["c"] + ")"
+    return e["c"]
+
+f sc_ind
+    params[text[String]]
+    arr out = []
+    for
+        each[l in split:text:"\n"]
+        if
+            cond[l == ""]
+            push:out:l
+        else
+            push:out:("  " + l)
+    return join:out:"\n"
+
+// tira só as quebras de linha do fim
+f sc_chomp
+    params[s[String]]
+    var r = s
+    while
+        cond[ends:r:"\n"]
+        r = slice:r:0:((len:r) - 1)
+    return r
+
+f sc_use
+    params[p, name[String]]
+    if
+        cond[has:p["used"]:name]
+        return nil
+    p["used"][name] = true
+    var deps = rt_deps:
+    if
+        cond[has:deps:name]
+        for
+            each[d in deps[name]]
+            sc_use:p:d
+    return nil
+
+// ---------- blocos ----------
+
+f sc_open
+    params[p, head]
+    var b = {"p": p, "head": head, "brace": false}
+    if
+        cond[sc_sym:(sc_peek:p):"{"]
+        b["brace"] = true
+        sc_next:p
+    return b
+
+f sc_more
+    params[b]
+    var t = sc_peek:b["p"]
+    if
+        cond[t["k"] == "eof"]
+        return false
+    if
+        cond[b["brace"]]
+        return not (sc_sym:t:"}")
+    return t["f"] and t["c"] > b["head"]["c"]
+
+f sc_close
+    params[b, what[String]]
+    if
+        cond[b["brace"]]
+        var t = sc_peek:b["p"]
+        if
+            cond[not (sc_sym:t:"}")]
+            sc_fail:t:("esperava '}' para fechar " + what)
+        sc_next:b["p"]
+    return nil
+
+// as instruções do bloco, em JS, já sem recuo
+f sc_stmts
+    params[b]
+    arr out = []
+    while
+        cond[sc_more:b]
+        push:out:(sc_stmt:b["p"])
+    return join:out:"\n"
+
+f sc_body
+    params[b]
+    var s = sc_stmts:b
+    if
+        cond[s == ""]
+        return ""
+    return (sc_ind:s) + "\n"
+
+// ---------- expressões ----------
+
+f sc_startsarg
+    params[p]
+    var t = sc_peek:p
+    if
+        cond[t["f"]]
+        return false
+    if
+        cond[contains:["int", "float", "str", "tpl", "id"]:t["k"]]
+        return true
+    if
+        cond[t["k"] == "sym"]
+        return contains:["(", "[", "{", "-"]:t["t"]
+    return false
+
+f sc_continues
+    params[p, syms]
+    var t = sc_peek:p
+    if
+        cond[t["f"] or t["k"] != "sym"]
+        return false
+    return contains:syms:t["t"]
+
+f sc_expression
+    params[p]
+    var l = sc_or:p
+    while
+        cond[sc_continues:p:["??"]]
+        sc_next:p
+        var r = sc_or:p
+        var lc = sc_wrap:l:3
+        if
+            cond[l["p"] == 4 or l["p"] == 5]
+            lc = "(" + l["c"] + ")"
+        var rc = sc_wrap:r:6
+        l = sc_expr:(lc + " ?? " + rc):3
+    return l
+
+f sc_or
+    params[p]
+    var l = sc_and:p
+    while
+        cond[sc_isword:p:"or"]
+        sc_next:p
+        var r = sc_and:p
+        l = sc_expr:((sc_wrap:l:4) + " || " + (sc_wrap:r:5)):4
+    return l
+
+f sc_isword
+    params[p, w[String]]
+    var t = sc_peek:p
+    return t["k"] == "id" and t["t"] == w and not t["f"]
+
+f sc_and
+    params[p]
+    var l = sc_not:p
+    while
+        cond[sc_isword:p:"and"]
+        sc_next:p
+        var r = sc_not:p
+        l = sc_expr:((sc_wrap:l:5) + " && " + (sc_wrap:r:6)):5
+    return l
+
+f sc_not
+    params[p]
+    var t = sc_peek:p
+    if
+        cond[sc_id:t:"not"]
+        sc_next:p
+        var x = sc_not:p
+        return sc_expr:("!" + (sc_wrap:x:15)):15
+    return sc_cmp:p
+
+f sc_isnull
+    params[e]
+    return e["c"] == "null"
+
+f sc_cmp
+    params[p]
+    var l = sc_add:p
+    while
+        cond[sc_continues:p:["==", "!=", "<", ">", "<=", ">="]]
+        var op = sc_next:p
+        var r = sc_add:p
+        var o = op["t"]
+        var prec = 10
+        if
+            cond[o == "==" or o == "!="]
+            prec = 9
+            if
+                cond[(sc_isnull:l) or (sc_isnull:r)]
+                o = o
+            else
+                o = o + "="
+        l = sc_expr:((sc_wrap:l:prec) + " " + o + " " + (sc_wrap:r:(prec + 1))):prec
+    return l
+
+f sc_add
+    params[p]
+    var l = sc_mul:p
+    while
+        cond[sc_continues:p:["+", "-"]]
+        var op = sc_next:p
+        var r = sc_mul:p
+        l = sc_expr:((sc_wrap:l:12) + " " + op["t"] + " " + (sc_wrap:r:13)):12
+    return l
+
+f sc_mul
+    params[p]
+    var l = sc_unary:p
+    while
+        cond[sc_continues:p:["*", "/", "%"]]
+        var op = sc_next:p
+        var r = sc_unary:p
+        l = sc_expr:((sc_wrap:l:13) + " " + op["t"] + " " + (sc_wrap:r:14)):13
+    return l
+
+f sc_unary
+    params[p]
+    var t = sc_peek:p
+    if
+        cond[sc_sym:t:"-"]
+        sc_next:p
+        var x = sc_unary:p
+        return sc_expr:("-" + (sc_wrap:x:15)):15
+    return sc_postfix:p
+
+// chamada a algo sem namespace: função sua, função da linguagem ou global do JS
+f sc_callname
+    params[p, t, args]
+    var name = t["t"]
+    var ctx = p["ctx"]
+    var lista = join:args:", "
+    if
+        cond[name == "new"]
+        if
+            cond[len:args == 0]
+            sc_fail:t:"new precisa do que vai criar: new:Date"
+        return sc_expr:("new " + args[0] + "(" + (join:(slice:args:1):", ") + ")"):15
+    if
+        cond[name == "await"]
+        if
+            cond[len:args != 1]
+            sc_fail:t:"await espera um valor: await:(fetch:\"/x\")"
+        ctx["async"] = true
+        return sc_expr:("await " + args[0]):15
+    // async:funcao:args  chama sem esperar (a função segue em segundo plano)
+    if
+        cond[name == "async" and not (has:p["user"]:name)]
+        if
+            cond[len:args == 0 or not (has:p["user"]:args[0])]
+            sc_fail:t:"async: precisa do nome de uma f sua: async:animar:20"
+        var alvo = args[0] + "(" + (join:(slice:args:1):", ") + ")"
+        return sc_expr:("(async () => { try { await " + alvo + "; } catch (e) { console.error(e); } })()"):20
+    if
+        cond[has:p["user"]:name]
+        push:ctx["calls"]:name
+        if
+            cond[has:p["async"]:name]
+            ctx["async"] = true
+            return sc_expr:("await " + name + "(" + lista + ")"):15
+        return sc_expr:(name + "(" + lista + ")"):20
+    if
+        cond[contains:(rt_builtins:):name]
+        sc_use:p:name
+        var r = sc_expr:("djo_" + name + "(" + lista + ")"):20
+        // push/del sobre um state mudam o valor por dentro: avisa quem observa
+        if
+            cond[(name == "push" or name == "del" or name == "drop") and len:args > 0 and starts:args[0]:"djo_State_get(\""]
+            var a0 = args[0]
+            r["root"] = slice:a0:15:(len:a0) - 2
+        return r
+    return sc_expr:(name + "(" + lista + ")"):20
+
+f sc_nsname
+    params[p, e, t, args]
+    var key = e["id"] + "_" + t["t"]
+    var all = rt_all:
+    if
+        cond[not (has:all:key)]
+        sc_fail:t:(e["id"] + "." + t["t"] + " não existe no .djo.script")
+    sc_use:p:key
+    var call = "djo_" + key + "(" + (join:args:", ") + ")"
+    if
+        cond[contains:["Dom_get", "Dom_get_id", "Dom_create", "Dom_append"]:key]
+        var el = sc_expr:call:20
+        el["elem"] = true
+        return el
+    if
+        cond[contains:["Dom_get_class", "Dom_get_element"]:key]
+        var lista = sc_expr:call:20
+        lista["elems"] = true
+        return lista
+    if
+        cond[contains:(rt_async:):key]
+        p["ctx"]["async"] = true
+        return sc_expr:("await " + call):15
+    return sc_expr:call:20
+
+f sc_callargs
+    params[p]
+    arr args = []
+    if
+        cond[not (sc_startsarg:p)]
+        return args
+    p["nocall"] = p["nocall"] + 1
+    var seguir = true
+    while
+        cond[seguir]
+        var a = sc_add:p
+        push:args:a["c"]
+        var c = sc_peek:p
+        if
+            cond[sc_sym:c:":" and not c["f"]]
+            sc_next:p
+            if
+                cond[not (sc_startsarg:p)]
+                sc_fail:c:"esperava um argumento depois de ':'"
+        else
+            seguir = false
+    p["nocall"] = p["nocall"] - 1
+    return args
+
+f sc_postfix
+    params[p]
+    var x = sc_primary:p
+    var root = nil
+    if
+        cond[has:x:"state"]
+        root = x["state"]
+    elif
+        cond[has:x:"alias"]
+        root = x["alias"]
+    var seguir = true
+    while
+        cond[seguir]
+        var t = sc_peek:p
+        var cadeia = nil
+        if
+            cond[has:x:"el" and sc_sym:t:"." and not t["f"] and p["nocall"] == 0]
+            cadeia = sc_csschain:p
+        if
+            cond[cadeia != nil]
+            for
+                each[k in range:0:cadeia["n"]]
+                sc_next:p
+            var args = sc_callargs:p
+            if
+                cond[len:args == 0]
+                sc_fail:t:"esperava um valor depois de ':' (e.border.radius:\"8px\")"
+            sc_use:p:"css"
+            var v = args[0]
+            if
+                cond[len:args > 1]
+                v = "[" + (join:args:", ") + "]"
+            x = sc_expr:("djo_css(" + (sc_wrap:x:20) + ", " + (sc_jsstr:cadeia["prop"]) + ", " + v + ")"):20
+        elif
+            cond[sc_sym:t:"." and not t["f"]]
+            sc_next:p
+            var nome = sc_next:p
+            if
+                cond[nome["k"] != "id"]
+                sc_fail:nome:("esperava nome do campo ou método depois do '.', encontrei " + (sc_describe:nome))
+            // Dom.get.id:"x" / Dom.get.class:"x" / Dom.get.element:"x"
+            if
+                cond[has:x:"ns" and x["id"] == "Dom" and nome["t"] == "get" and sc_sym:(sc_peek:p):"." and not (sc_peek:p)["f"] and (sc_at:p:1)["k"] == "id" and contains:["id", "class", "element"]:(sc_at:p:1)["t"] and sc_sym:(sc_at:p:2):":"]
+                sc_next:p
+                var sub = sc_next:p
+                nome = {"k": "id", "t": "get_" + sub["t"], "l": nome["l"], "c": nome["c"], "f": nome["f"]}
+            var c = sc_peek:p
+            if
+                cond[sc_sym:c:":" and not c["f"] and p["nocall"] == 0]
+                sc_next:p
+                var args = sc_callargs:p
+                if
+                    cond[has:x:"ns"]
+                    x = sc_nsname:p:x:nome:args
+                else
+                    x = sc_expr:((sc_wrap:x:20) + "." + nome["t"] + "(" + (join:args:", ") + ")"):20
+            else
+                x = sc_expr:((sc_wrap:x:20) + "." + nome["t"]):20
+                x["lv"] = true
+        elif
+            cond[sc_sym:t:"[" and not t["f"]]
+            sc_next:p
+            var saved = p["nocall"]
+            p["nocall"] = 0
+            var idx = sc_expression:p
+            p["nocall"] = saved
+            sc_expect:p:"]"
+            x = sc_expr:((sc_wrap:x:20) + "[" + idx["c"] + "]"):20
+            x["lv"] = true
+        else
+            seguir = false
+        if
+            cond[root != nil and not (has:x:"state")]
+            x["root"] = root
+    return x
+
+// e.border.radius:  ->  {"prop": "border-radius", "n": quantos tokens a cadeia ocupa (com o ':')}
+// só vale se o primeiro nome é uma propriedade de CSS e a cadeia termina em ':'
+f sc_csschain
+    params[p]
+    arr segs = []
+    var j = 1
+    var vai = true
+    while
+        cond[vai]
+        var a = sc_at:p:j
+        if
+            cond[a["k"] != "id"]
+            return nil
+        push:segs:(replace:a["t"]:"_":"-")
+        var b = sc_at:p:(j + 1)
+        var c = sc_at:p:(j + 2)
+        if
+            cond[sc_sym:b:"." and not b["f"] and c["k"] == "id"]
+            j = j + 2
+        else
+            vai = false
+    var col = sc_at:p:(j + 1)
+    if
+        cond[not (sc_sym:col:":") or col["f"]]
+        return nil
+    if
+        cond[not (contains:(rt_cssprops:):(split:segs[0]:"-")[0])]
+        return nil
+    return {"prop": join:segs:"-", "n": j + 2}
+
+f sc_jsstr
+    params[s[String]]
+    // Json.encode escreve < > & como \u003c...; no JS fica mais legível o caractere
+    var mark = Json.decode:"\"\\u0001\""
+    var e = replace:(Json.encode:s):"\\\\":mark
+    e = replace:e:"\\u003c":"<"
+    e = replace:e:"\\u003e":">"
+    e = replace:e:"\\u0026":"&"
+    return replace:e:mark:"\\\\"
+
+f sc_primary
+    params[p]
+    var t = sc_next:p
+    var k = t["k"]
+    if
+        cond[k == "int" or k == "float"]
+        return sc_expr:t["t"]:20
+    if
+        cond[k == "str"]
+        var e = sc_expr:(sc_jsstr:t["t"]):20
+        e["str"] = true
+        return e
+    if
+        cond[k == "tpl"]
+        return sc_tpl:p:t
+    if
+        cond[k == "sym"]
+        return sc_primary_sym:p:t
+    if
+        cond[k != "id"]
+        sc_fail:t:("expressão inválida: encontrei " + (sc_describe:t))
+    var w = t["t"]
+    if
+        cond[w == "true" or w == "false"]
+        return sc_expr:w:20
+    if
+        cond[w == "nil"]
+        return sc_expr:"null":20
+    if
+        cond[w == "pick"]
+        return sc_pick:p:t
+    if
+        cond[w == "promise"]
+        var n = sc_peek:p
+        if
+            cond[sc_sym:n:"{" and not n["f"]]
+            p["pos"] = p["pos"] - 1
+            return sc_promise:p
+    var c = sc_peek:p
+    if
+        cond[has:p["states"]:w]
+        if
+            cond[sc_sym:c:":" and not c["f"] and p["nocall"] == 0]
+            sc_fail:t:("'" + w + "' é um state, não uma função")
+        sc_use:p:"State_get"
+        var se = sc_expr:("djo_State_get(" + (sc_jsstr:w) + ")"):20
+        se["lv"] = true
+        se["state"] = w
+        return se
+    if
+        cond[sc_sym:c:":" and not c["f"] and p["nocall"] == 0]
+        sc_next:p
+        var args = sc_callargs:p
+        var r = sc_callname:p:t:args
+        if
+            cond[w == "range" and len:args == 2 and not (has:p["user"]:w)]
+            r["rng"] = [args[0], args[1]]
+        return r
+    var e = sc_expr:w:20
+    e["lv"] = true
+    if
+        cond[has:p["sroots"]:w]
+        e["alias"] = p["sroots"][w]
+    if
+        cond[has:p["els"]:w]
+        e["el"] = true
+    if
+        cond[contains:(rt_namespaces:):w and not (has:p["user"]:w)]
+        e["ns"] = true
+        e["id"] = w
+    return e
+
+f sc_primary_sym
+    params[p, t]
+    var s = t["t"]
+    var saved = p["nocall"]
+    if
+        cond[s == "("]
+        p["nocall"] = 0
+        var e = sc_expression:p
+        p["nocall"] = saved
+        sc_expect:p:")"
+        return e
+    if
+        cond[s == "["]
+        p["nocall"] = 0
+        arr items = []
+        var mais = true
+        while
+            cond[mais and not (sc_sym:(sc_peek:p):"]")]
+            var e = sc_expression:p
+            push:items:e["c"]
+            if
+                cond[sc_sym:(sc_peek:p):","]
+                sc_next:p
+            else
+                mais = false
+        p["nocall"] = saved
+        sc_expect:p:"]"
+        return sc_expr:("[" + (join:items:", ") + "]"):20
+    if
+        cond[s == "{"]
+        arr items = []
+        var mais = true
+        while
+            cond[mais and not (sc_sym:(sc_peek:p):"}")]
+            p["nocall"] = 1
+            var key = sc_expression:p
+            p["nocall"] = saved
+            sc_expect:p:":"
+            p["nocall"] = 0
+            var val = sc_expression:p
+            p["nocall"] = saved
+            var kc = key["c"]
+            if
+                cond[not (has:key:"str")]
+                kc = "[" + kc + "]"
+            push:items:(kc + ": " + val["c"])
+            if
+                cond[sc_sym:(sc_peek:p):","]
+                sc_next:p
+            else
+                mais = false
+        p["nocall"] = saved
+        sc_expect:p:"}"
+        if
+            cond[len:items == 0]
+            return sc_expr:"{}":20
+        return sc_expr:("{ " + (join:items:", ") + " }"):20
+    sc_fail:t:("expressão inválida: encontrei '" + s + "'")
+
+f sc_pick
+    params[p, t]
+    sc_expect:p:"["
+    var saved = p["nocall"]
+    p["nocall"] = 0
+    var c = sc_expression:p
+    sc_expect:p:";"
+    var a = sc_expression:p
+    sc_expect:p:";"
+    var b = sc_expression:p
+    p["nocall"] = saved
+    sc_expect:p:"]"
+    return sc_expr:((sc_wrap:c:3) + " ? " + (sc_wrap:a:2) + " : " + (sc_wrap:b:2)):2
+
+// `texto {expr}` vira template literal do JS
+f sc_tpl
+    params[p, t]
+    var out = ""
+    for
+        each[part in t["parts"]]
+        if
+            cond[has:part:"lit"]
+            var s = replace:part["lit"]:"\\":"\\\\"
+            s = replace:s:"`":"\\`"
+            s = replace:s:"${":"\\${"
+            out = out + s
+        else
+            var toks = lex:part["src"]:"script"
+            for
+                each[tk in toks]
+                tk["l"] = tk["l"] + part["l"] - 1
+            var sub = {"toks": toks, "pos": 0, "nocall": 0, "ctx": p["ctx"], "used": p["used"], "user": p["user"], "states": p["states"], "sroots": p["sroots"], "async": p["async"], "els": p["els"]}
+            var e = sc_expression:sub
+            var x = sc_peek:sub
+            if
+                cond[x["k"] != "eof"]
+                sc_fail:x:("no texto com crase, depois da expressão {" + (trim:part["src"]) + "} sobrou " + (sc_describe:x))
+            out = out + "${" + e["c"] + "}"
+    return sc_expr:("`" + out + "`"):20
+
+// ---------- promise ----------
+
+f sc_promise_at
+    params[p]
+    var t = sc_peek:p
+    if
+        cond[not (sc_id:t:"promise")]
+        return false
+    var n = sc_at:p:1
+    if
+        cond[sc_sym:n:"{" and not n["f"]]
+        return true
+    return n["f"] and n["k"] != "eof" and not (sc_sym:n:"}") and n["c"] > t["c"]
+
+// "[nome]" sozinho no começo de um bloco
+f sc_takeparam
+    params[b]
+    var p = b["p"]
+    if
+        cond[not (sc_more:b)]
+        return ""
+    if
+        cond[not (sc_sym:(sc_peek:p):"[")]
+        return ""
+    var n = sc_at:p:1
+    var c = sc_at:p:2
+    var e = sc_at:p:3
+    if
+        cond[n["k"] != "id" or not (sc_sym:c:"]")]
+        return ""
+    if
+        cond[not (e["f"] or sc_sym:e:"}" or e["k"] == "id" or e["k"] == "eof")]
+        return ""
+    p["pos"] = p["pos"] + 3
+    return n["t"]
+
+f sc_clause_ahead
+    params[p, name[String], brace, col]
+    var t = sc_peek:p
+    if
+        cond[not (sc_id:t:name)]
+        return false
+    var n = sc_at:p:1
+    if
+        cond[brace]
+        if
+            cond[not (sc_sym:n:"{") or n["f"]]
+            return false
+        return not t["f"] or t["c"] == col
+    return t["f"] and t["c"] == col and n["f"] and n["c"] > col
+
+f sc_clause
+    params[p, name[String], brace, head]
+    if
+        cond[not (sc_clause_ahead:p:name:brace:head["c"])]
+        return nil
+    sc_next:p
+    var b = sc_open:p:head
+    var param = sc_takeparam:b
+    var body = sc_stmts:b
+    sc_close:b:("o " + name)
+    return {"param": param, "body": body}
+
+f sc_promise
+    params[p]
+    var first = sc_peek:p
+    var head = first
+    // o recuo de um promise na forma indentada é o da linha em que ele começa
+    sc_next:p
+    var brace = sc_sym:(sc_peek:p):"{"
+    p["ctx"]["async"] = true
+    var b = sc_open:p:head
+    sc_takeparam:b
+    var body = sc_stmts:b
+    sc_close:b:"o promise"
+    var succ = sc_clause:p:"success":brace:head
+    var err = sc_clause:p:"error":brace:head
+    var fin = sc_clause:p:"finally":brace:head
+    if
+        cond[succ == nil and err == nil and fin == nil]
+        sc_fail:first:"um promise precisa de success, error ou finally depois do corpo (a ordem é promise, success, error, finally)"
+    sc_use:p:"err"
+    var s = "await (async () => {\n"
+    var inner = "let __r;\ntry {\n  __r = await (async () => {\n" + (sc_ind:(sc_ind:(sc_chomp:body))) + "\n  })();\n} catch (__e) {\n"
+    if
+        cond[body == ""]
+        inner = "let __r;\ntry {\n  __r = await (async () => {\n  })();\n} catch (__e) {\n"
+    if
+        cond[err != nil]
+        inner = inner + "  return await (async (" + err["param"] + ") => {\n" + (sc_ind:(sc_ind:(sc_chomp:err["body"]))) + "\n  })(djo_err(__e));\n}\n"
+    else
+        inner = inner + "  throw __e;\n}\n"
+    if
+        cond[succ != nil]
+        inner = inner + "return await (async (" + succ["param"] + ") => {\n" + (sc_ind:(sc_chomp:succ["body"])) + "\n})(__r);"
+    else
+        inner = inner + "return __r;"
+    if
+        cond[fin != nil]
+        s = s + "  try {\n" + (sc_ind:(sc_ind:inner)) + "\n  } finally {\n" + (sc_ind:(sc_ind:(sc_chomp:fin["body"]))) + "\n  }\n"
+    else
+        s = s + (sc_ind:inner) + "\n"
+    s = s + "})()"
+    return sc_expr:s:15
+
+// ---------- instruções ----------
+
+f sc_stmt
+    params[p]
+    var t = sc_peek:p
+    var w = ""
+    if
+        cond[t["k"] == "id"]
+        w = t["t"]
+    var n = sc_at:p:1
+    // palavras de bloco só valem como instrução, não como chamada (nome:)
+    var chamada = sc_sym:n:":" and not n["f"]
+    if
+        cond[w == "promise" and sc_promise_at:p]
+        var e = sc_promise:p
+        return e["c"] + ";"
+    if
+        cond[not chamada]
+        if
+            cond[w == "f"]
+            return sc_func:p
+        if
+            cond[w == "while"]
+            return sc_while:p
+        if
+            cond[w == "for"]
+            return sc_for:p
+        if
+            cond[w == "until"]
+            return sc_until:p
+        if
+            cond[w == "if"]
+            return sc_if:p
+        if
+            cond[w == "match"]
+            return sc_match:p
+        if
+            cond[w == "on"]
+            return sc_on:p
+        if
+            cond[w == "elif" or w == "else"]
+            sc_fail:t:("'" + w + "' sem um 'if' antes")
+        if
+            cond[w == "params"]
+            sc_fail:t:"'params' só pode ser o primeiro item de uma função ou de um while"
+        if
+            cond[w == "cond"]
+            sc_fail:t:"'cond' só pode ser usado dentro de um while ou de um if"
+    var s = sc_simple:p
+    var nt = sc_peek:p
+    if
+        cond[nt["k"] != "eof" and not nt["f"] and not (sc_sym:nt:"}")]
+        if
+            cond[sc_sym:nt:":"]
+            sc_fail:nt:"esperava fim de linha, encontrei ':' (um ':' a mais? para usar o resultado de outra chamada como argumento, ponha-a entre parênteses)"
+        sc_fail:nt:("esperava fim de linha, encontrei " + (sc_describe:nt))
+    return s
+
+f sc_nosemi
+    params[s[String]]
+    if
+        cond[ends:s:";"]
+        return slice:s:0:((len:s) - 1)
+    return s
+
+f sc_simple
+    params[p]
+    var t = sc_peek:p
+    var w = ""
+    if
+        cond[t["k"] == "id"]
+        w = t["t"]
+    if
+        cond[w == "state" and t["f"] and (sc_at:p:1)["k"] == "id" and sc_sym:(sc_at:p:2):"="]
+        sc_next:p
+        var sname = sc_ident:p:"o nome do state"
+        sc_expect:p:"="
+        var sinit = sc_expression:p
+        sc_use:p:"State_init"
+        return "djo_State_init(" + (sc_jsstr:sname["t"]) + ", " + sinit["c"] + ");"
+    if
+        cond[w == "var" or w == "arr" or w == "map" or w == "const"]
+        sc_next:p
+        var name = sc_ident:p:"o nome da variável"
+        sc_nostate:p:name
+        sc_expect:p:"="
+        var init = sc_expression:p
+        var kw = "let"
+        if
+            cond[w == "const"]
+            kw = "const"
+        if
+            cond[has:init:"elem"]
+            p["els"][name["t"]] = true
+        if
+            cond[has:init:"elems"]
+            p["els"]["[]" + name["t"]] = true
+        return kw + " " + name["t"] + " = " + init["c"] + ";"
+    if
+        cond[w == "print"]
+        sc_next:p
+        var nt = sc_peek:p
+        if
+            cond[nt["f"] or nt["k"] == "eof" or sc_sym:nt:"}"]
+            sc_fail:t:"'print' precisa de um valor"
+        var v = sc_expression:p
+        return "console.log(" + v["c"] + ");"
+    if
+        cond[w == "return"]
+        sc_next:p
+        var nt = sc_peek:p
+        if
+            cond[nt["f"] or nt["k"] == "eof" or sc_sym:nt:"}"]
+            return "return;"
+        var v = sc_expression:p
+        return "return " + v["c"] + ";"
+    var x = sc_expression:p
+    var nt = sc_peek:p
+    if
+        cond[not nt["f"] and nt["k"] == "sym"]
+        var o = nt["t"]
+        if
+            cond[o == "=" or o == "+=" or o == "-=" or o == "*=" or o == "/="]
+            sc_next:p
+            var val = sc_expression:p
+            if
+                cond[not (has:x:"lv")]
+                sc_fail:nt:"do lado esquerdo do '=' precisa haver uma variável"
+            if
+                cond[has:x:"state"]
+                sc_use:p:"State_set"
+                var kk = sc_jsstr:x["state"]
+                if
+                    cond[o == "="]
+                    return "djo_State_set(" + kk + ", " + val["c"] + ");"
+                return "djo_State_set(" + kk + ", djo_State_get(" + kk + ") " + (slice:o:0:1) + " " + (sc_wrap:val:20) + ");"
+            if
+                cond[has:x:"root"]
+                sc_use:p:"State_touch"
+                return x["c"] + " " + o + " " + val["c"] + "; djo_State_touch(" + (sc_jsstr:x["root"]) + ");"
+            return x["c"] + " " + o + " " + val["c"] + ";"
+        if
+            cond[o == "++" or o == "--"]
+            sc_next:p
+            if
+                cond[not (has:x:"lv")]
+                sc_fail:nt:("'" + o + "' só funciona em variáveis e campos")
+            if
+                cond[has:x:"state"]
+                sc_use:p:"State_set"
+                var kk = sc_jsstr:x["state"]
+                return "djo_State_set(" + kk + ", djo_State_get(" + kk + ") " + (slice:o:0:1) + " 1);"
+            if
+                cond[has:x:"root"]
+                sc_use:p:"State_touch"
+                return x["c"] + o + "; djo_State_touch(" + (sc_jsstr:x["root"]) + ");"
+            return x["c"] + o + ";"
+    if
+        cond[has:x:"root"]
+        sc_use:p:"State_touch"
+        return x["c"] + "; djo_State_touch(" + (sc_jsstr:x["root"]) + ");"
+    return x["c"] + ";"
+
+// um nome de state não pode ser reaproveitado por variável, parâmetro ou for
+f sc_nostate
+    params[p, t]
+    if
+        cond[has:p["states"]:t["t"]]
+        sc_fail:t:("'" + t["t"] + "' já é um state do arquivo; use outro nome")
+
+f sc_params
+    params[p]
+    arr names = []
+    sc_next:p
+    sc_expect:p:"["
+    var seguir = not (sc_sym:(sc_peek:p):"]")
+    while
+        cond[seguir]
+        var n = sc_ident:p:"o nome do parâmetro"
+        sc_nostate:p:n
+        push:names:n["t"]
+        if
+            cond[sc_sym:(sc_peek:p):"["]
+            // tipo opcional: [Int] (no script ele só documenta)
+            sc_next:p
+            var tipo = sc_ident:p:"o tipo do parâmetro"
+            if
+                cond[tipo["t"] == "Element"]
+                p["els"][n["t"]] = true
+            sc_expect:p:"]"
+        if
+            cond[sc_sym:(sc_peek:p):","]
+            sc_next:p
+        else
+            seguir = false
+    sc_expect:p:"]"
+    return names
+
+f sc_func
+    params[p]
+    var ft = sc_next:p
+    var name = sc_ident:p:"o nome da função"
+    var b = sc_open:p:ft
+    var saved = p["ctx"]
+    var ctx = {"async": false, "calls": []}
+    p["ctx"] = ctx
+    arr names = []
+    if
+        cond[sc_more:b and sc_id:(sc_peek:p):"params"]
+        names = sc_params:p
+    var body = sc_body:b
+    sc_close:b:("a função '" + name["t"] + "'")
+    p["ctx"] = saved
+    p["info"][name["t"]] = {"direct": ctx["async"], "calls": ctx["calls"]}
+    var pre = "function "
+    if
+        cond[ctx["async"] or has:p["async"]:name["t"]]
+        pre = "async function "
+    return pre + name["t"] + "(" + (join:names:", ") + ") {\n" + body + "}"
+
+f sc_cond
+    params[p, head]
+    var t = sc_peek:p
+    if
+        cond[not (sc_id:t:"cond")]
+        sc_fail:head:("'" + head["t"] + "' precisa começar com cond[...]")
+    sc_next:p
+    sc_expect:p:"["
+    var saved = p["nocall"]
+    p["nocall"] = 0
+    var e = sc_expression:p
+    p["nocall"] = saved
+    sc_expect:p:"]"
+    return e["c"]
+
+f sc_if
+    params[p]
+    var it = sc_next:p
+    var head = it
+    var out = ""
+    var seguir = true
+    while
+        cond[seguir]
+        var b = sc_open:p:head
+        var c = ""
+        var eh_else = head["t"] == "else"
+        if
+            cond[not eh_else]
+            c = sc_cond:p:head
+        var body = sc_body:b
+        sc_close:b:("o " + head["t"])
+        if
+            cond[eh_else]
+            out = out + " else {\n" + body + "}"
+            seguir = false
+        else
+            if
+                cond[head["t"] == "if"]
+                out = "if (" + c + ") {\n" + body + "}"
+            else
+                out = out + " else if (" + c + ") {\n" + body + "}"
+            var nt = sc_peek:p
+            if
+                cond[(sc_id:nt:"elif" or sc_id:nt:"else") and (not nt["f"] or nt["c"] == it["c"])]
+                head = sc_next:p
+            else
+                seguir = false
+    return out
+
+f sc_while
+    params[p]
+    var wt = sc_next:p
+    var b = sc_open:p:wt
+    var c = ""
+    var tem = false
+    arr inits = []
+    var vai = true
+    while
+        cond[vai and sc_more:b]
+        var t = sc_peek:p
+        if
+            cond[sc_id:t:"cond"]
+            if
+                cond[tem]
+                sc_fail:t:"o while só pode ter um 'cond'"
+            c = sc_cond:p:wt
+            tem = true
+        elif
+            cond[sc_id:t:"params"]
+            sc_next:p
+            sc_expect:p:"["
+            while
+                cond[not (sc_sym:(sc_peek:p):"]")]
+                var st = sc_peek:p
+                if
+                    cond[st["k"] == "eof"]
+                    sc_fail:st:"params do while sem ']'"
+                push:inits:(sc_simple:p)
+                if
+                    cond[sc_sym:(sc_peek:p):","]
+                    sc_next:p
+            sc_next:p
+        else
+            vai = false
+    if
+        cond[not tem]
+        sc_fail:wt:"o while precisa de um cond[...]"
+    var body = sc_body:b
+    sc_close:b:"o while"
+    var loop = "while (" + c + ") {\n" + body + "}"
+    if
+        cond[len:inits == 0]
+        return loop
+    return "{\n" + (sc_ind:(join:inits:"\n")) + "\n" + (sc_ind:loop) + "\n}"
+
+f sc_for
+    params[p]
+    var ft = sc_next:p
+    var b = sc_open:p:ft
+    var e = sc_peek:p
+    if
+        cond[not (sc_more:b) or not (sc_id:e:"each")]
+        sc_fail:ft:"o for precisa começar com each[item in lista]"
+    sc_next:p
+    sc_expect:p:"["
+    arr vars = []
+    var seguir = true
+    while
+        cond[seguir]
+        var v = sc_ident:p:"o nome da variável do for"
+        sc_nostate:p:v
+        push:vars:v["t"]
+        if
+            cond[sc_sym:(sc_peek:p):","]
+            sc_next:p
+        else
+            seguir = false
+    if
+        cond[len:vars > 2]
+        sc_fail:ft:"o each aceita no máximo duas variáveis: [chave, valor in mapa]"
+    var inn = sc_peek:p
+    if
+        cond[not (sc_id:inn:"in")]
+        sc_fail:inn:("esperava 'in' no each, encontrei " + (sc_describe:inn))
+    sc_next:p
+    var saved = p["nocall"]
+    p["nocall"] = 0
+    var it = sc_expression:p
+    p["nocall"] = saved
+    sc_expect:p:"]"
+    // percorrer uma lista de elementos (Dom.get.class/element) dá Elements
+    if
+        cond[has:it:"elems" or has:p["els"]:("[]" + it["c"])]
+        p["els"][vars[(len:vars) - 1]] = true
+    // quem percorre um state mexe nos itens dele: mudar item.campo avisa o state
+    var viaState = nil
+    if
+        cond[has:it:"state"]
+        viaState = it["state"]
+    elif
+        cond[has:it:"alias"]
+        viaState = it["alias"]
+    if
+        cond[viaState != nil and len:vars == 1]
+        p["sroots"][vars[0]] = viaState
+    var body = sc_body:b
+    if
+        cond[has:p["sroots"]:vars[(len:vars) - 1]]
+        del:p["sroots"]:vars[(len:vars) - 1]
+    sc_close:b:"o for"
+    if
+        cond[len:vars == 1 and has:it:"rng"]
+        var v = vars[0]
+        return "for (let " + v + " = " + it["rng"][0] + "; " + v + " < " + it["rng"][1] + "; " + v + "++) {\n" + body + "}"
+    if
+        cond[len:vars == 1]
+        sc_use:p:"each1"
+        return "for (const " + vars[0] + " of djo_each1(" + it["c"] + ")) {\n" + body + "}"
+    sc_use:p:"each2"
+    return "for (const [" + vars[0] + ", " + vars[1] + "] of djo_each2(" + it["c"] + ")) {\n" + body + "}"
+
+f sc_until
+    params[p]
+    var ut = sc_next:p
+    var b = sc_open:p:ut
+    var e = sc_peek:p
+    if
+        cond[not (sc_more:b) or not (sc_id:e:"eng")]
+        sc_fail:ut:"o until precisa começar com eng[início ; condição ; passo]"
+    sc_next:p
+    sc_expect:p:"["
+    var ini = sc_nosemi:(sc_simple:p)
+    sc_expect:p:";"
+    var c = sc_expression:p
+    sc_expect:p:";"
+    var passo = sc_nosemi:(sc_simple:p)
+    sc_expect:p:"]"
+    var body = sc_body:b
+    sc_close:b:"o until"
+    return "for (" + ini + "; !(" + c["c"] + "); " + passo + ") {\n" + body + "}"
+
+f sc_match
+    params[p]
+    var mt = sc_next:p
+    var b = sc_open:p:mt
+    var v = sc_peek:p
+    if
+        cond[not (sc_more:b) or not (sc_id:v:"val") or not (sc_sym:(sc_at:p:1):"[")]
+        sc_fail:mt:"o match precisa começar com val[...]"
+    sc_next:p
+    sc_next:p
+    var val = sc_expression:p
+    sc_expect:p:"]"
+    var out = "switch (" + val["c"] + ") {\n"
+    var tem_else = false
+    while
+        cond[sc_more:b]
+        var t = sc_peek:p
+        var corpo = ""
+        var cab = ""
+        if
+            cond[sc_id:t:"case" and sc_sym:(sc_at:p:1):"["]
+            sc_next:p
+            sc_next:p
+            arr labels = []
+            var seguir = true
+            while
+                cond[seguir and not (sc_sym:(sc_peek:p):"]")]
+                var e = sc_expression:p
+                push:labels:("case " + e["c"] + ":")
+                if
+                    cond[sc_sym:(sc_peek:p):","]
+                    sc_next:p
+                else
+                    seguir = false
+            sc_expect:p:"]"
+            if
+                cond[len:labels == 0]
+                sc_fail:t:"case[] precisa de pelo menos um valor"
+            cab = join:labels:"\n"
+        elif
+            cond[sc_id:t:"else"]
+            if
+                cond[tem_else]
+                sc_fail:t:"o match só pode ter um else"
+            tem_else = true
+            sc_next:p
+            cab = "default:"
+        else
+            sc_fail:t:("dentro do match só cabem case[...] e else, encontrei " + (sc_describe:t))
+        // o corpo: o que está na mesma linha, mais as linhas seguintes até o próximo case/else
+        arr stm = []
+        var nt = sc_peek:p
+        if
+            cond[not nt["f"] and nt["k"] != "eof" and not (sc_sym:nt:"}")]
+            push:stm:(sc_stmt:p)
+        var cont = true
+        while
+            cond[cont and sc_more:b]
+            var x = sc_peek:p
+            if
+                cond[(sc_id:x:"case" and sc_sym:(sc_at:p:1):"[") or sc_id:x:"else"]
+                cont = false
+            else
+                push:stm:(sc_stmt:p)
+        var inner = ""
+        if
+            cond[len:stm > 0]
+            inner = (sc_ind:(sc_ind:(join:stm:"\n"))) + "\n"
+        out = out + (sc_ind:cab) + " {\n" + inner + "    break;\n  }\n"
+    sc_close:b:"o match"
+    return out + "}"
+
+// on{ params[el["#botao"], ev["click"], [e]]  corpo }
+// o que configura o bloco fica em params[...]; o corpo é só o que executa
+f sc_on
+    params[p]
+    var ot = sc_next:p
+    var b = sc_open:p:ot
+    var el = ""
+    var ev = ""
+    var param = ""
+    var pt = sc_peek:p
+    if
+        cond[not (sc_more:b) or not (sc_id:pt:"params") or not (sc_sym:(sc_at:p:1):"[")]
+        sc_fail:ot:"o on começa com params[el[...], ev[...], [e]]: el é o elemento ou seletor, ev o evento e [e] o nome do evento no corpo (opcional)"
+    sc_next:p
+    sc_next:p
+    var vai = true
+    while
+        cond[vai]
+        var t = sc_peek:p
+        if
+            cond[sc_sym:t:"]"]
+            vai = false
+        elif
+            cond[(sc_id:t:"el" or sc_id:t:"ev") and sc_sym:(sc_at:p:1):"["]
+            sc_next:p
+            sc_next:p
+            var saved = p["nocall"]
+            p["nocall"] = 0
+            var e = sc_expression:p
+            p["nocall"] = saved
+            sc_expect:p:"]"
+            if
+                cond[t["t"] == "el"]
+                el = e["c"]
+            else
+                ev = e["c"]
+        elif
+            cond[sc_sym:t:"["]
+            sc_next:p
+            var n = sc_ident:p:"o nome do evento"
+            param = n["t"]
+            sc_expect:p:"]"
+        else
+            sc_fail:t:("no params do on esperava el[...], ev[...] ou [nome], encontrei " + (sc_describe:t))
+        if
+            cond[sc_sym:(sc_peek:p):","]
+            sc_next:p
+    sc_expect:p:"]"
+    if
+        cond[el == "" or ev == ""]
+        sc_fail:ot:"o on precisa de el[...] (o elemento ou seletor) e ev[...] (o evento)"
+    var saved = p["ctx"]
+    var ctx = {"async": false, "calls": []}
+    p["ctx"] = ctx
+    var body = sc_body:b
+    sc_close:b:"o on"
+    p["ctx"] = saved
+    sc_use:p:"Dom_on"
+    var pre = ""
+    if
+        cond[ctx["async"]]
+        pre = "async "
+    return "djo_Dom_on(" + el + ", " + ev + ", " + pre + "(" + param + ") => {\n" + body + "});"
+
+// ---------- arquivo ----------
+
+// nomes declarados com "state nome = ..." (valem em todo o arquivo)
+f sc_prescan_states
+    params[toks]
+    map st = {}
+    var n = len:toks
+    var i = 0
+    while
+        cond[i + 2 < n]
+        var t = toks[i]
+        if
+            cond[t["k"] == "id" and t["t"] == "state" and t["f"] and toks[i + 1]["k"] == "id" and toks[i + 2]["k"] == "sym" and toks[i + 2]["t"] == "="]
+            st[toks[i + 1]["t"]] = true
+        i++
+    return st
+
+// nomes das funções do arquivo (valem antes da declaração)
+f sc_prescan
+    params[toks]
+    map user = {}
+    var n = len:toks
+    var i = 0
+    while
+        cond[i + 1 < n]
+        var t = toks[i]
+        if
+            cond[t["k"] == "id" and t["t"] == "f" and t["f"] and toks[i + 1]["k"] == "id"]
+            user[toks[i + 1]["t"]] = true
+        i++
+    return user
+
+f sc_pass
+    params[src[String], asyncset]
+    var toks = lex:src:"script"
+    var p = {"toks": toks, "pos": 0, "nocall": 0, "used": {}, "user": sc_prescan:toks, "states": sc_prescan_states:toks, "sroots": {}, "async": asyncset, "info": {}, "els": {}, "ctx": {"async": false, "calls": []}}
+    arr stm = []
+    while
+        cond[(sc_peek:p)["k"] != "eof"]
+        push:stm:(sc_stmt:p)
+    return {"p": p, "body": join:stm:"\n"}
+
+f sc_closure
+    params[info]
+    map set = {}
+    for
+        each[nome, i in info]
+        if
+            cond[i["direct"]]
+            set[nome] = true
+    var muda = true
+    while
+        cond[muda]
+        muda = false
+        for
+            each[nome, i in info]
+            if
+                cond[not (has:set:nome)]
+                for
+                    each[c in i["calls"]]
+                    if
+                        cond[has:set:c and not (has:set:nome)]
+                        set[nome] = true
+                        muda = true
+    return set
+
+f sc_compile
+    params[src[String], nome[String]]
+    var r = sc_pass:src:{}
+    var set = sc_closure:r["p"]["info"]
+    if
+        cond[len:set > 0]
+        r = sc_pass:src:set
+    var p = r["p"]
+    arr helpers = []
+    var all = rt_all:
+    for
+        each[k in keys:all]
+        if
+            cond[has:p["used"]:k]
+            push:helpers:all[k]
+    var out = "// gerado pelo djo-front a partir de " + nome + " (não edite)\n"
+    if
+        cond[len:helpers > 0]
+        out = out + (join:helpers:"\n") + "\n\n"
+    return out + r["body"] + "\n"

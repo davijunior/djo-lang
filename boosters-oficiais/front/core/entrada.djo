@@ -1,0 +1,23 @@
+// Ponto de entrada comum: transforma o erro de compilação num resultado, sem derrubar o servidor.
+
+f fr_run
+    params[tipo[String], fonte[String], nome[String]]
+    return promise{
+        var js = ""
+        if
+            cond[tipo == "script"]
+            js = sc_compile:fonte:nome
+        else
+            js = st_compile:fonte:nome
+        return {"ok": true, "code": js}
+    }error{
+        [e]
+        var linha = 0
+        if
+            cond[has:e:"data" and e["data"] != nil and has:e["data"]:"line"]
+            linha = e["data"]["line"]
+        elif
+            cond[has:e:"line"]
+            linha = e["line"]
+        return {"ok": false, "erro": e["msg"], "linha": linha}
+    }
