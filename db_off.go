@@ -10,6 +10,10 @@ type dbHandle struct{}
 
 func (h *dbHandle) String() string { return "<Db>" }
 
+func forkHandle(h *dbHandle, owner *Interp) *dbHandle { return h }
+
+func forkTxOpen(h *dbHandle) bool { return false }
+
 func (in *Interp) txSnapshot() map[*dbHandle]bool { return nil }
 
 func (in *Interp) txRollbackSince(map[*dbHandle]bool) {}

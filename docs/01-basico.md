@@ -433,8 +433,19 @@ print len:a              // aqui espera o resultado de a (e o erro, se houve, so
 async:enviar_aviso:empresa   // sem var: roda e é esperado no fim da função
 ```
 
-- **É um `promise`, com as mesmas regras:** a função recebe **cópias** das variáveis, não escreve nas de fora e o que ela devolve é o `return`. Hoje (v0.13.0) tudo roda **em sequência**: o `async` não deixa nada mais rápido ainda; escrever com ele já deixa o código pronto para a concorrência real.
+- **É um `promise`, com as mesmas regras:** a função recebe **cópias** das variáveis, não escreve nas de fora e o que ela devolve é o `return`. Por padrão tudo roda **em sequência**; com `-async-max` (abaixo) o `async` e o `promise` rodam de verdade ao mesmo tempo.
 - **Nada fica solto:** um `async` não sobrevive à função que o criou. Se o erro não foi tratado, ele **sobe** no primeiro uso do valor ou no fim da função. Para tratar, use um `promise{ ... }error{ ... }`.
 - **Só funções do projeto** (do `core/` ou do arquivo; dentro de um booster, as dele). Função nativa (`len`) ou de booster, chamada de fora, dá `async_unknown_function`; sem o nome de uma função, `async_not_function`.
 - `async` não é palavra reservada: `var async = 1` e uma função sua chamada `async` continuam valendo. **No `djo-front` o `async:` tem outra semântica** (dispara e esquece, o erro vai para o console do navegador).
+
+#### Rodando ao mesmo tempo: `-async-max`
+
+`djo serve -async-max N` (de 1 a 32; também `DJO_ASYNC_MAX=N`, que vale para scripts e jobs) deixa até N `async`/`promise` rodarem em paralelo **por página ou job**. O padrão é **1**: tudo em sequência, como sempre foi. Passou do limite, o excedente roda em sequência, sem erro.
+
+- **O resultado é o mesmo da sequência:** a saída de cada um entra na página no lugar onde ele foi escrito, e o erro sobe na espera. Só muda o tempo: três esperas de rede de 300 ms levam ~300 ms, não ~900 ms.
+- **A cópia das variáveis de fora é tirada na hora em que o `async` começa** (a sequência copia na primeira leitura). Uma variável grande é copiada inteira para cada `async`.
+- **Banco:** cada `async` usa o banco que recebeu como argumento, com a **sua própria transação** (`Db.begin` dentro dele). Banco com `Db.begin` aberto fora continua proibido dentro. Um handle devolvido pelo `async` não serve fora dele.
+- **Orçamento** (passos, chamadas externas, `Time.sleep`, escrita): cada `async` parte do que a página já gastou e o gasto dele é somado quando o resultado é entregue. Com N em paralelo o teto efetivo pode chegar a N vezes o limite; o tempo máximo da página vale para todos.
+- **`SQLite` tem uma conexão só:** `async` que escrevem no mesmo arquivo se enfileiram, sem ganho. O ganho está na espera de rede (`Http`) e em Postgres/MySQL.
+- Se a página termina por erro, os `async` ainda rodando são **cancelados e esperados** antes de ela fechar. O `djo spec` e o REPL sempre rodam em sequência.
 

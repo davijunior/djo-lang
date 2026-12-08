@@ -40,6 +40,13 @@ type promiseHandle struct {
 	val       any
 	sig       any // erro (*djoError) ou sinal (give_up, Spec.fail...) que sobe na espera
 	delivered bool
+	// concorrência (async_conc.go): o promise roda num clone; done fecha quando termina
+	done   chan struct{}
+	clone  *Interp
+	base   forkBase
+	merged bool
+	// exportado: um clone de async leu este promise de fora; quem o entrega recebe cópia (nunca o original)
+	exported bool
 }
 
 const outerMsg = "o promise não altera variáveis de fora ('%s'); devolva o valor com return"
@@ -219,6 +226,9 @@ func errMap(e *djoError) *Map {
 }
 
 func (in *Interp) startPromise(pe *PromiseExpr, env *Env) *promiseHandle {
+	if h, ok := in.startConc(pe, env); ok {
+		return h
+	}
 	h := &promiseHandle{in: in}
 	savedOut, savedGlobal, savedTx := in.out, in.global, in.promOuter
 	view := &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: env}
@@ -234,10 +244,26 @@ func (in *Interp) startPromise(pe *PromiseExpr, env *Env) *promiseHandle {
 		in.prom--
 	}()
 
+	val, sig, final := in.runParts(pe, view)
+	h.val, h.sig = val, sig
+	// A saída entra na página AGORA, que é o lugar onde o promise foi escrito (no modo concorrente
+	// esta posição é reservada no começo e preenchida quando o clone termina).
+	if final != "" {
+		in.out = savedOut
+		io.WriteString(savedOut, final)
+	}
+	in.pend = append(in.pend, h)
+	return h
+}
+
+// runParts roda o corpo, o success, o error e o finally (em 'in', que é o interpretador da página
+// ou o clone de um promise concorrente) e devolve o valor, o que sobe na espera e o texto que vale
+// para a página. Se um erro vai subir, a saída do corpo, do success e do error é descartada (só a
+// do finally fica); se o corpo falhou e o error tratou, a saída do corpo se perde e a do error aparece.
+func (in *Interp) runParts(pe *PromiseExpr, view *Env) (val any, sig any, final string) {
 	txBefore := in.txSnapshot()
 	heldMark := in.promiseJobMark()
 	pendMark := len(in.pend)
-	var val any
 
 	runBlock := func(body []Stmt, e *Env) (v any) {
 		mark := len(in.pend)
@@ -257,7 +283,6 @@ func (in *Interp) startPromise(pe *PromiseExpr, env *Env) *promiseHandle {
 		return b.String()
 	}
 	var bodyOut, succOut, errOut, finOut string
-	var sig any
 	bodyOut = capture(func() { sig = in.guard(func() { val = runBlock(pe.Body, newEnv(view)) }) })
 	bodyOK := sig == nil
 	if sig != nil { // ponto de salvamento: desfaz o que o bloco abriu
@@ -291,12 +316,6 @@ func (in *Interp) startPromise(pe *PromiseExpr, env *Env) *promiseHandle {
 			}
 		})
 	}
-	h.val, h.sig = val, sig
-	// A saída entra na página AGORA, que é o lugar onde o promise foi escrito (na fase 2 esta
-	// posição será reservada no começo e preenchida aqui). Se um erro vai subir do promise, a
-	// saída do corpo, do success e do error é descartada; só a do finally fica. Se o corpo
-	// falhou e o error tratou, a saída do corpo se perde e a do error aparece.
-	var final string
 	if sig == nil {
 		if bodyOK {
 			final += bodyOut
@@ -304,21 +323,25 @@ func (in *Interp) startPromise(pe *PromiseExpr, env *Env) *promiseHandle {
 		final += succOut + errOut
 	}
 	final += finOut
-	if final != "" {
-		in.out = savedOut
-		io.WriteString(savedOut, final)
-	}
-	in.pend = append(in.pend, h)
-	return h
+	return val, sig, final
 }
 
 // await entrega o resultado: a saída entra na página, o erro (ou sinal) sobe.
 func (in *Interp) await(h *promiseHandle) any {
+	if h.done != nil {
+		in.joinConc(h)
+	}
 	if !h.delivered {
 		h.delivered = true
 		if n := len(in.pend); n > 0 && in.pend[n-1] == h {
 			in.pend = in.pend[:n-1]
 		}
+	}
+	if h.exported {
+		if h.sig != nil {
+			panic(copySig(h.sig))
+		}
+		return deepCopy(h.val)
 	}
 	if h.sig != nil {
 		panic(h.sig)
@@ -335,6 +358,9 @@ func (in *Interp) awaitPending(mark int) {
 			continue
 		}
 		h.delivered = true
+		if h.done != nil {
+			in.joinConc(h)
+		}
 		if h.sig != nil {
 			panic(h.sig)
 		}
@@ -433,7 +459,20 @@ func deepCopyM(v any, seen map[any]any) any {
 			n.Vals[i] = deepCopyM(it, seen)
 		}
 		return n
+	case *dbHandle:
+		if ft, ok := seen[forkKey{}].(*forkTable); ok {
+			return ft.fork(x)
+		}
+	case *outerPromise:
+		if _, snap := seen[forkKey{}]; snap { // copiando para outro clone: continua pendente
+			return x
+		}
+		return deepCopyM(x.h.read(), seen)
 	case *promiseHandle: // usar um promise de fora é o "primeiro uso": espera e copia o valor
+		if _, snap := seen[forkKey{}]; snap { // fotografia para um clone: só ele espera, e só se ler a variável
+			x.exported = true
+			return &outerPromise{x}
+		}
 		return deepCopyM(x.in.await(x), seen)
 	}
 	return v

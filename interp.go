@@ -137,6 +137,8 @@ type Interp struct {
 	mail            *mailHost          // o que fazer com Mail.send numa página servida (nil: enviar de verdade)
 	promOuter       map[*dbHandle]bool // bancos com Db.begin aberto fora do promise em execução
 	prom            int                // >0: dentro de um promise (não altera a resposta nem a sessão)
+	conc            *concGate          // promises simultâneos desta página (nil: sempre em sequência)
+	constDepth      int                // avaliação de constante em andamento (serializa com constMu)
 	pend            []*promiseHandle   // promises começados e ainda não entregues (fim da função/página)
 }
 
@@ -149,6 +151,7 @@ func NewInterp(out io.Writer) *Interp {
 func (in *Interp) Run(prog []Stmt) (err error) {
 	defer in.closeTx() // transação esquecida aberta é desfeita
 	defer in.closeSerials()
+	defer in.reapConc()
 	defer func() {
 		if r := recover(); r != nil {
 			if _, ok := r.(haltSignal); ok {
@@ -188,6 +191,9 @@ func (in *Interp) execBlock(stmts []Stmt, env *Env) (any, bool) {
 
 func (in *Interp) tick() {
 	in.steps++
+	if in.conc != nil && in.prom > 0 && in.conc.cancel.Load() {
+		failFatal(0, "a execução terminou antes deste promise; ele foi cancelado")
+	}
 	if len(in.locks) > 0 {
 		in.lockCheck()
 	}
