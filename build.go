@@ -213,6 +213,20 @@ func buildCmd(args []string) int {
 		return 1
 	}
 
+	// 3b. front-end: com o booster front instalado, .djo.script e .djo.style viram .js e .css
+	overlay, files, frontMsgs := frontBuild(abs, files)
+	if overlay == nil && len(frontMsgs) > 0 && !frontInstalled(abs) {
+		for _, m := range frontMsgs {
+			fmt.Fprintln(os.Stderr, "djo build: aviso: "+m)
+		}
+	} else if len(frontMsgs) > 0 {
+		fmt.Fprintf(os.Stderr, "djo build: %d erro(s) no front-end, nada foi gerado:\n", len(frontMsgs))
+		for _, m := range frontMsgs {
+			fmt.Fprintln(os.Stderr, "  "+m)
+		}
+		return 1
+	}
+
 	// 4. modo: main.djo roda como programa; senão o site é servido
 	mode := "serve"
 	for _, f := range files {
@@ -237,7 +251,7 @@ func buildCmd(args []string) int {
 	var zbuf bytes.Buffer
 	zw := zip.NewWriter(&zbuf)
 	for _, rel := range files {
-		data, err := os.ReadFile(filepath.Join(abs, filepath.FromSlash(rel)))
+		data, err := readBuilt(abs, rel, overlay)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "djo build: %v\n", err)
 			return 1
@@ -252,7 +266,7 @@ func buildCmd(args []string) int {
 		}
 	}
 	// a versão depende do conteúdo dos arquivos (não de datas), então builds iguais dão a mesma versão
-	version := appVersion(append(append([]byte(mode), '\n'), zipContentKey(abs, files)...))
+	version := appVersion(append(append([]byte(mode), '\n'), zipContentKey(abs, files, overlay)...))
 	manifest, _ := json.Marshal(appInfo{Name: filepath.Base(abs), Mode: mode, Files: len(files), Version: version})
 	w, _ := zw.CreateHeader(&zip.FileHeader{Name: appManifest, Method: zip.Store})
 	w.Write(manifest)
@@ -308,12 +322,20 @@ func mustGetwd() string {
 }
 
 // zipContentKey junta nomes e conteúdos dos arquivos, em ordem, para calcular a versão.
-func zipContentKey(abs string, files []string) []byte {
+func zipContentKey(abs string, files []string, overlay map[string][]byte) []byte {
 	var b bytes.Buffer
 	for _, rel := range files {
-		data, _ := os.ReadFile(filepath.Join(abs, filepath.FromSlash(rel)))
+		data, _ := readBuilt(abs, rel, overlay)
 		fmt.Fprintf(&b, "%s\x00%d\x00", rel, len(data))
 		b.Write(data)
 	}
 	return b.Bytes()
+}
+
+// readBuilt lê um arquivo do app: o compilado (front-end) ou o do disco.
+func readBuilt(abs, rel string, overlay map[string][]byte) ([]byte, error) {
+	if d, ok := overlay[rel]; ok {
+		return d, nil
+	}
+	return os.ReadFile(filepath.Join(abs, filepath.FromSlash(rel)))
 }

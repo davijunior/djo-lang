@@ -1,0 +1,6 @@
+{
+  "nome": "front",
+  "versao": "0.1.0",
+  "descricao": "Front-end em djo: compila .djo.script em JavaScript e .djo.style em CSS (o djo serve e o djo build usam).",
+  "permissoes": []
+}

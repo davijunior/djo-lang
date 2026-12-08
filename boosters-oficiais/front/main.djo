@@ -1,0 +1,16 @@
+// API do booster front. O trabalho fica em core/.
+
+// Compila um .djo.script em JavaScript.
+// Devolve {"ok": true, "code": js} ou {"ok": false, "erro": mensagem, "linha": n}.
+f script
+    params[fonte[String], nome[String]]
+    return fr_run:"script":fonte:nome
+
+// Compila um .djo.style em CSS. Mesmo formato de resposta do script.
+f style
+    params[fonte[String], nome[String]]
+    return fr_run:"style":fonte:nome
+
+f tokens
+    params[fonte[String], modo[String]]
+    return lex:fonte:modo

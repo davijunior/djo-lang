@@ -1,0 +1,360 @@
+// Lexer compartilhado do .djo.script e do .djo.style.
+// Varre o fonte linha a linha (indexar um texto grande custa O(n) na djo, uma linha é curta).
+// Token: {"k": tipo, "t": texto, "l": linha, "c": coluna, "f": primeiro da linha}
+// Tipos: id, int, float, dim (número com unidade: "n" e "u"), hex, str, tpl (com "parts"), sym, eof.
+
+f lx_fail
+    params[linha[Int], msg[String]]
+    reject:"front":msg:{"line": linha}
+
+// o retorno de carro (CR): a djo não tem o escape \r
+f lx_cr
+    return Json.decode:"\"\\r\""
+
+f lx_ascii
+    return " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+
+f lx_digit
+    params[ch]
+    return ch != "" and contains:"0123456789":ch
+
+f lx_letter
+    params[ch]
+    if
+        cond[ch == ""]
+        return false
+    if
+        cond[ch == "_"]
+        return true
+    if
+        cond[contains:"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ":ch]
+        return true
+    // fora do ASCII (acentos etc.) conta como letra
+    return not (contains:(lx_ascii:):ch)
+
+f lx_hexch
+    params[ch]
+    return ch != "" and contains:"0123456789abcdefABCDEF":ch
+
+// caractere na posição i da linha atual, ou "" se passou do fim
+f lx_at
+    params[st, i[Int]]
+    if
+        cond[i < st["n"]]
+        return st["ln"][i]
+    return ""
+
+f lx_push
+    params[st, k, t, l, c]
+    var tok = {"k": k, "t": t, "l": l, "c": c, "f": st["first"]}
+    push:st["toks"]:tok
+    st["first"] = false
+    return tok
+
+f lx_two
+    return ["==", "!=", "<=", ">=", "++", "--", "??", "+=", "-=", "*=", "/="]
+
+f lx_one
+    return "{}[](),:+-*/%=<>;."
+
+f lx_number
+    params[st]
+    var i = st["i"]
+    var ini = i
+    var c = i + 1
+    while
+        cond[lx_digit:(lx_at:st:i)]
+        i++
+    var kind = "int"
+    if
+        cond[(lx_at:st:i) == "." and lx_digit:(lx_at:st:(i + 1))]
+        kind = "float"
+        i++
+        while
+            cond[lx_digit:(lx_at:st:i)]
+            i++
+    var txt = slice:st["ln"]:ini:i
+    if
+        cond[st["modo"] == "style"]
+        // unidade colada no número: 8px, 1.5rem, 50%
+        var ju = i
+        if
+            cond[(lx_at:st:i) == "%"]
+            i++
+        else
+            while
+                cond[lx_letter:(lx_at:st:i)]
+                i++
+        if
+            cond[i > ju]
+            var tk = lx_push:st:"dim":(slice:st["ln"]:ini:i):st["li"] + 1:c
+            tk["n"] = txt
+            tk["u"] = slice:st["ln"]:ju:i
+            st["i"] = i
+            return nil
+    lx_push:st:kind:txt:(st["li"] + 1):c
+    st["i"] = i
+    return nil
+
+f lx_ident
+    params[st]
+    var i = st["i"]
+    var ini = i
+    var c = i + 1
+    var estilo = st["modo"] == "style"
+    var seguir = true
+    while
+        cond[seguir]
+        var ch = lx_at:st:i
+        if
+            cond[lx_letter:ch or lx_digit:ch]
+            i++
+        elif
+            cond[estilo and ch == "-" and (lx_letter:(lx_at:st:(i + 1)) or lx_digit:(lx_at:st:(i + 1)) or (lx_at:st:(i + 1)) == "-") and i > ini]
+            i++
+        else
+            seguir = false
+    lx_push:st:"id":(slice:st["ln"]:ini:i):(st["li"] + 1):c
+    st["i"] = i
+    return nil
+
+// no estilo: --var e -webkit-x são identificadores; "-gap" é um menos e um nome
+f lx_dashword
+    params[st]
+    var i = st["i"] + 1
+    var ini = st["i"]
+    if
+        cond[(lx_at:st:i) == "-"]
+        i++
+    var ok = lx_letter:(lx_at:st:i)
+    if
+        cond[not ok]
+        return false
+    var seguir = true
+    var segundo = (lx_at:st:(ini + 1)) == "-"
+    while
+        cond[seguir]
+        var ch = lx_at:st:i
+        if
+            cond[lx_letter:ch or lx_digit:ch]
+            i++
+        elif
+            cond[ch == "-" and (lx_letter:(lx_at:st:(i + 1)) or lx_digit:(lx_at:st:(i + 1)))]
+            segundo = true
+            i++
+        else
+            seguir = false
+    if
+        cond[not segundo]
+        return false
+    lx_push:st:"id":(slice:st["ln"]:ini:i):(st["li"] + 1):(ini + 1)
+    st["i"] = i
+    return true
+
+f lx_string
+    params[st]
+    var i = st["i"] + 1
+    var l = st["li"] + 1
+    var c = st["i"] + 1
+    var sb = ""
+    var fechou = false
+    while
+        cond[i < st["n"] and not fechou]
+        var ch = st["ln"][i]
+        if
+            cond[ch == "\""]
+            fechou = true
+            i++
+        elif
+            cond[ch == "\\"]
+            var e = lx_at:st:(i + 1)
+            if
+                cond[e == "n"]
+                sb = sb + "\n"
+            elif
+                cond[e == "t"]
+                sb = sb + "\t"
+            elif
+                cond[e == "\"" or e == "\\"]
+                sb = sb + e
+            else
+                lx_fail:l:("escape inválido '\\" + e + "' no texto (os válidos são \\n, \\t, \\\" e \\\\)")
+            i = i + 2
+        else
+            sb = sb + ch
+            i++
+    if
+        cond[not fechou]
+        lx_fail:l:"texto sem fechar"
+    lx_push:st:"str":sb:l:c
+    st["i"] = i
+    return nil
+
+// texto com crase: `oi {nome}`. Pode atravessar linhas.
+f lx_tpl
+    params[st]
+    var l = st["li"] + 1
+    var c = st["i"] + 1
+    var first = st["first"]
+    st["i"] = st["i"] + 1
+    arr parts = []
+    var sb = ""
+    var fechou = false
+    var nl = len:st["lines"]
+    while
+        cond[not fechou]
+        if
+            cond[st["i"] >= st["n"]]
+            // fim da linha: o texto continua na próxima
+            if
+                cond[st["li"] + 1 >= nl]
+                lx_fail:l:"texto com crase sem fechar"
+            sb = sb + "\n"
+            st["li"] = st["li"] + 1
+            st["ln"] = st["lines"][st["li"]]
+            st["n"] = len:st["ln"]
+            st["i"] = 0
+        else
+            var ch = st["ln"][st["i"]]
+            if
+                cond[ch == "`"]
+                fechou = true
+                st["i"] = st["i"] + 1
+            elif
+                cond[ch == "\\"]
+                var e = lx_at:st:(st["i"] + 1)
+                if
+                    cond[e == "n"]
+                    sb = sb + "\n"
+                elif
+                    cond[e == "t"]
+                    sb = sb + "\t"
+                elif
+                    cond[e == "\"" or e == "`" or e == "{" or e == "}" or e == "\\"]
+                    sb = sb + e
+                else
+                    lx_fail:(st["li"] + 1):("escape inválido '\\" + e + "' no texto com crase")
+                st["i"] = st["i"] + 2
+            elif
+                cond[ch == "{"]
+                // a expressão vai até a chave que fecha (contando chaves e pulando textos)
+                var depth = 1
+                var j = st["i"] + 1
+                var ini = j
+                var sl = st["li"] + 1
+                while
+                    cond[depth > 0]
+                    if
+                        cond[j >= st["n"]]
+                        lx_fail:sl:"'{' sem '}' no texto com crase (para uma chave literal use \\{)"
+                    var d = st["ln"][j]
+                    if
+                        cond[d == "\""]
+                        j++
+                        while
+                            cond[j < st["n"] and st["ln"][j] != "\""]
+                            if
+                                cond[st["ln"][j] == "\\"]
+                                j++
+                            j++
+                        j++
+                    elif
+                        cond[d == "{"]
+                        depth++
+                        j++
+                    elif
+                        cond[d == "}"]
+                        depth--
+                        j++
+                    else
+                        j++
+                var src = slice:st["ln"]:ini:(j - 1)
+                if
+                    cond[(trim:src) == ""]
+                    lx_fail:sl:"'{}' vazio no texto com crase (ponha uma expressão, ou \\{ \\} para chaves literais)"
+                if
+                    cond[sb != ""]
+                    push:parts:{"lit": sb}
+                    sb = ""
+                push:parts:{"src": src, "l": sl, "c": ini + 1}
+                st["i"] = j
+            else
+                sb = sb + ch
+                st["i"] = st["i"] + 1
+    if
+        cond[sb != ""]
+        push:parts:{"lit": sb}
+    var tk = {"k": "tpl", "t": "", "l": l, "c": c, "f": first, "parts": parts}
+    push:st["toks"]:tk
+    st["first"] = false
+    return nil
+
+f lx_one_token
+    params[st]
+    var i = st["i"]
+    var ch = st["ln"][i]
+    var nx = lx_at:st:(i + 1)
+    var estilo = st["modo"] == "style"
+    var c = i + 1
+    var l = st["li"] + 1
+    if
+        cond[ch == " " or ch == "\t"]
+        st["i"] = i + 1
+    elif
+        cond[ch == "/" and nx == "/"]
+        st["i"] = st["n"]
+    elif
+        cond[lx_digit:ch]
+        lx_number:st
+    elif
+        cond[lx_letter:ch]
+        lx_ident:st
+    elif
+        cond[ch == "\""]
+        lx_string:st
+    elif
+        cond[ch == "`"]
+        lx_tpl:st
+    elif
+        cond[estilo and ch == "#" and lx_hexch:nx]
+        var j = i + 1
+        while
+            cond[lx_hexch:(lx_at:st:j)]
+            j++
+        lx_push:st:"hex":(slice:st["ln"]:i:j):l:c
+        st["i"] = j
+    elif
+        cond[estilo and ch == "-" and lx_dashword:st]
+        var nada = 0
+    else
+        var dois = ch + nx
+        if
+            cond[contains:(lx_two:):dois]
+            lx_push:st:"sym":dois:l:c
+            st["i"] = i + 2
+        elif
+            cond[contains:(lx_one:):ch]
+            lx_push:st:"sym":ch:l:c
+            st["i"] = i + 1
+        else
+            lx_fail:l:("caractere inesperado '" + ch + "'")
+    return nil
+
+// lex: o fonte vira uma lista de tokens (o último é "eof"). modo: "script" ou "style".
+f lex
+    params[src[String], modo[String]]
+    var lines = split:(replace:src:(lx_cr:):""):"\n"
+    var st = {"lines": lines, "modo": modo, "toks": [], "li": 0, "ln": "", "n": 0, "i": 0, "first": true}
+    var nl = len:lines
+    while
+        cond[st["li"] < nl]
+        st["ln"] = lines[st["li"]]
+        st["n"] = len:st["ln"]
+        st["i"] = 0
+        st["first"] = true
+        while
+            cond[st["i"] < st["n"]]
+            lx_one_token:st
+        st["li"] = st["li"] + 1
+    lx_push:st:"eof":"":(nl + 1):1
+    return st["toks"]

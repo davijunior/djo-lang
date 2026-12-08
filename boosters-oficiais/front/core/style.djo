@@ -1,0 +1,1114 @@
+// Compilador do .djo.style: lê a sintaxe da djo e escreve CSS.
+// Avalia tudo na compilação (variáveis, contas, f como mixin, if, for) e despeja o CSS pronto.
+//
+// Valores: número (Int/Float), dimensão {"n","u"}, texto entre aspas {"q"}, conta mista {"calc"},
+// e String pura para palavra-chave ou cor (#fff).
+
+// ---------- valores ----------
+
+f st_numtxt
+    params[n]
+    if
+        cond[n == floor:n]
+        return str:(floor:n)
+    var r = round:n:4
+    if
+        cond[r == floor:r]
+        return str:(floor:r)
+    return str:r
+
+// texto da dimensão ou número
+f st_fmt
+    params[v, inner]
+    if
+        cond[v == nil]
+        return ""
+    if
+        cond[st_kind:v == "dim"]
+        return (st_numtxt:v["n"]) + v["u"]
+    if
+        cond[st_kind:v == "q"]
+        return Json.encode:v["q"]
+    if
+        cond[st_kind:v == "calc"]
+        if
+            cond[inner]
+            return "(" + v["calc"] + ")"
+        return "calc(" + v["calc"] + ")"
+    if
+        cond[st_kind:v == "num"]
+        return st_numtxt:v
+    if
+        cond[st_kind:v == "bool"]
+        return str:v
+    if
+        cond[st_kind:v == "arr"]
+        arr partes = []
+        for
+            each[x in v]
+            push:partes:(st_fmt:x:inner)
+        return join:partes:", "
+    return str:v
+
+// o tipo de um valor: dim, q, calc, num, bool, arr, map ou str
+f st_kind
+    params[v]
+    var j = Json.encode:v
+    if
+        cond[starts:j:"["]
+        return "arr"
+    if
+        cond[starts:j:"{"]
+        if
+            cond[has:v:"u"]
+            return "dim"
+        if
+            cond[has:v:"q"]
+            return "q"
+        if
+            cond[has:v:"calc"]
+            return "calc"
+        return "map"
+    if
+        cond[j == "true" or j == "false"]
+        return "bool"
+    if
+        cond[starts:j:"\""]
+        return "str"
+    return "num"
+
+f st_num
+    params[txt[String]]
+    var i = int:txt
+    if
+        cond[i != nil]
+        return i
+    return float:txt
+
+// valor "verdadeiro"
+f st_truthy
+    params[v]
+    var k = st_kind:v
+    if
+        cond[k == "bool"]
+        return v
+    if
+        cond[k == "num"]
+        return v != 0
+    if
+        cond[k == "str"]
+        return v != "" and v != "none" and v != "false"
+    return true
+
+// a conta entre dois valores
+f st_arith
+    params[op[String], a, b, line]
+    var ka = st_kind:a
+    var kb = st_kind:b
+    if
+        cond[ka == "num" and kb == "num"]
+        if
+            cond[op == "+"]
+            return a + b
+        if
+            cond[op == "-"]
+            return a - b
+        if
+            cond[op == "*"]
+            return a * b
+        if
+            cond[op == "%"]
+            return a % b
+        return (float:a) / b
+    if
+        cond[ka == "dim" and kb == "dim"]
+        if
+            cond[a["u"] == b["u"]]
+            if
+                cond[op == "+"]
+                return {"n": a["n"] + b["n"], "u": a["u"]}
+            if
+                cond[op == "-"]
+                return {"n": a["n"] - b["n"], "u": a["u"]}
+            if
+                cond[op == "/"]
+                return (float:a["n"]) / b["n"]
+        if
+            cond[op == "+" or op == "-"]
+            return {"calc": (st_fmt:a:true) + " " + op + " " + (st_fmt:b:true)}
+        reject:"front":("não dá para usar '" + op + "' entre " + (st_fmt:a:false) + " e " + (st_fmt:b:false)):{"line": line}
+    if
+        cond[ka == "dim" and kb == "num"]
+        if
+            cond[op == "*"]
+            return {"n": a["n"] * b, "u": a["u"]}
+        if
+            cond[op == "/"]
+            return {"n": (float:a["n"]) / b, "u": a["u"]}
+        if
+            cond[b == 0 and (op == "+" or op == "-")]
+            return a
+    if
+        cond[ka == "num" and kb == "dim" and op == "*"]
+        return {"n": a * b["n"], "u": b["u"]}
+    if
+        cond[ka == "num" and kb == "dim" and a == 0 and (op == "+")]
+        return b
+    if
+        cond[(op == "+" or op == "-" or op == "*" or op == "/") and (ka == "calc" or kb == "calc" or ka == "dim" or kb == "dim")]
+        return {"calc": (st_fmt:a:true) + " " + op + " " + (st_fmt:b:true)}
+    if
+        cond[op == "+" and (ka == "str" or ka == "q" or kb == "str" or kb == "q" or ka == "num" or kb == "num")]
+        var txt = (st_plain:a) + (st_plain:b)
+        if
+            cond[ka == "q" or kb == "q"]
+            return {"q": txt}
+        return txt
+    reject:"front":("não dá para usar '" + op + "' entre " + (st_fmt:a:false) + " e " + (st_fmt:b:false)):{"line": line}
+
+f st_plain
+    params[v]
+    if
+        cond[st_kind:v == "q"]
+        return v["q"]
+    return st_fmt:v:false
+
+// ---------- escopo ----------
+
+f st_lookup
+    params[p, nome[String]]
+    var i = (len:p["scopes"]) - 1
+    while
+        cond[i >= 0]
+        if
+            cond[has:p["scopes"][i]:nome]
+            return {"v": p["scopes"][i][nome]}
+        i--
+    return nil
+
+f st_push
+    params[p]
+    push:p["scopes"]:{}
+    return nil
+
+f st_pop
+    params[p]
+    p["scopes"] = slice:p["scopes"]:0:((len:p["scopes"]) - 1)
+    return nil
+
+f st_setvar
+    params[p, nome[String], v]
+    p["scopes"][(len:p["scopes"]) - 1][nome] = v
+    return nil
+
+f st_assign
+    params[p, nome[String], v, linha]
+    var i = (len:p["scopes"]) - 1
+    while
+        cond[i >= 0]
+        if
+            cond[has:p["scopes"][i]:nome]
+            p["scopes"][i][nome] = v
+            return nil
+        i--
+    reject:"front":("'" + nome + "' não foi declarada (use var)"):{"line": linha}
+
+// ---------- expressões ----------
+
+f st_expr
+    params[p]
+    return st_or:p
+
+f st_or
+    params[p]
+    var l = st_and:p
+    while
+        cond[sc_isword:p:"or"]
+        sc_next:p
+        var r = st_and:p
+        l = (st_truthy:l) or (st_truthy:r)
+    return l
+
+f st_and
+    params[p]
+    var l = st_not:p
+    while
+        cond[sc_isword:p:"and"]
+        sc_next:p
+        var r = st_not:p
+        l = (st_truthy:l) and (st_truthy:r)
+    return l
+
+f st_not
+    params[p]
+    if
+        cond[sc_id:(sc_peek:p):"not"]
+        sc_next:p
+        var x = st_not:p
+        return not (st_truthy:x)
+    return st_cmp:p
+
+f st_eq
+    params[a, b]
+    var ka = st_kind:a
+    var kb = st_kind:b
+    if
+        cond[ka == "dim" and kb == "dim"]
+        return a["u"] == b["u"] and a["n"] == b["n"]
+    if
+        cond[ka == "q" or kb == "q" or ka == "dim" or kb == "dim" or ka == "calc" or kb == "calc"]
+        return (st_fmt:a:false) == (st_fmt:b:false)
+    return a == b
+
+f st_cmp
+    params[p]
+    var l = st_add:p
+    while
+        cond[sc_continues:p:["==", "!=", "<", ">", "<=", ">="]]
+        var op = sc_next:p
+        var r = st_add:p
+        var o = op["t"]
+        if
+            cond[o == "=="]
+            l = st_eq:l:r
+        elif
+            cond[o == "!="]
+            l = not (st_eq:l:r)
+        else
+            var x = l
+            var y = r
+            if
+                cond[st_kind:x == "dim"]
+                x = x["n"]
+            if
+                cond[st_kind:y == "dim"]
+                y = y["n"]
+            if
+                cond[o == "<"]
+                l = x < y
+            elif
+                cond[o == ">"]
+                l = x > y
+            elif
+                cond[o == "<="]
+                l = x <= y
+            else
+                l = x >= y
+    return l
+
+f st_add
+    params[p]
+    var l = st_mul:p
+    while
+        cond[sc_continues:p:["+", "-"]]
+        var op = sc_next:p
+        var r = st_mul:p
+        l = st_arith:op["t"]:l:r:op["l"]
+    return l
+
+f st_mul
+    params[p]
+    var l = st_unary:p
+    while
+        cond[sc_continues:p:["*", "/", "%"]]
+        var op = sc_next:p
+        var r = st_unary:p
+        l = st_arith:op["t"]:l:r:op["l"]
+    return l
+
+f st_unary
+    params[p]
+    var t = sc_peek:p
+    if
+        cond[sc_sym:t:"-"]
+        sc_next:p
+        var x = st_unary:p
+        return st_arith:"*":-1:x:t["l"]
+    return st_postfix:p
+
+f st_postfix
+    params[p]
+    var x = st_primary:p
+    var seguir = true
+    while
+        cond[seguir]
+        var t = sc_peek:p
+        if
+            cond[sc_sym:t:"[" and not t["f"]]
+            sc_next:p
+            var i = st_expr:p
+            sc_expect:p:"]"
+            if
+                cond[st_kind:i == "q"]
+                i = i["q"]
+            if
+                cond[st_kind:x == "map" and has:x:i]
+                x = x[i]
+            elif
+                cond[st_kind:x == "arr" and st_kind:i == "num" and i >= 0 and i < len:x]
+                x = x[i]
+            else
+                sc_fail:t:("índice inválido: " + (st_fmt:i:false))
+        else
+            seguir = false
+    return x
+
+f st_startsarg
+    params[p]
+    var t = sc_peek:p
+    if
+        cond[t["f"]]
+        return false
+    if
+        cond[contains:["int", "float", "dim", "hex", "str", "tpl", "id"]:t["k"]]
+        return true
+    if
+        cond[t["k"] == "sym"]
+        return contains:["(", "[", "{", "-"]:t["t"]
+    return false
+
+f st_args
+    params[p]
+    arr args = []
+    if
+        cond[not (st_startsarg:p)]
+        return args
+    var seguir = true
+    p["nocall"] = p["nocall"] + 1
+    while
+        cond[seguir]
+        push:args:(st_add:p)
+        var c = sc_peek:p
+        if
+            cond[sc_sym:c:":" and not c["f"]]
+            sc_next:p
+            if
+                cond[not (st_startsarg:p)]
+                sc_fail:c:"esperava um argumento depois de ':'"
+        else
+            seguir = false
+    p["nocall"] = p["nocall"] - 1
+    return args
+
+// calc(...), rgba(...), var(...): nome colado no '('
+f st_cssfunc
+    params[p, t]
+    sc_next:p
+    arr partes = []
+    var vazio = sc_sym:(sc_peek:p):")"
+    var seguir = not vazio
+    var saved = p["nocall"]
+    p["nocall"] = 0
+    while
+        cond[seguir]
+        var v = st_expr:p
+        push:partes:v
+        if
+            cond[sc_sym:(sc_peek:p):","]
+            sc_next:p
+        else
+            seguir = false
+    p["nocall"] = saved
+    sc_expect:p:")"
+    if
+        cond[t["t"] == "calc" and len:partes == 1]
+        var v = partes[0]
+        if
+            cond[st_kind:v == "calc"]
+            return {"calc": v["calc"]}
+        return {"calc": st_fmt:v:false}
+    arr txt = []
+    for
+        each[v in partes]
+        push:txt:(st_fmt:v:true)
+    return t["t"] + "(" + (join:txt:", ") + ")"
+
+f st_builtin
+    params[p, t, args]
+    var n = t["t"]
+    if
+        cond[n == "range" and len:args == 2]
+        return range:args[0]:args[1]
+    if
+        cond[n == "len" and len:args == 1]
+        return len:args[0]
+    if
+        cond[n == "str" and len:args == 1]
+        return st_plain:args[0]
+    if
+        cond[n == "join" and len:args == 2]
+        arr xs = []
+        for
+            each[x in args[0]]
+            push:xs:(st_plain:x)
+        return join:xs:(st_plain:args[1])
+    if
+        cond[(n == "min" or n == "max") and len:args == 2]
+        var a = args[0]
+        var b = args[1]
+        var x = a
+        var y = b
+        if
+            cond[st_kind:a == "dim"]
+            x = a["n"]
+        if
+            cond[st_kind:b == "dim"]
+            y = b["n"]
+        if
+            cond[(n == "min" and x <= y) or (n == "max" and x >= y)]
+            return a
+        return b
+    if
+        cond[n == "round" or n == "floor" or n == "ceil" or n == "abs"]
+        var a = args[0]
+        var num = a
+        if
+            cond[st_kind:a == "dim"]
+            num = a["n"]
+        var r = num
+        if
+            cond[n == "round"]
+            r = round:num
+        elif
+            cond[n == "floor"]
+            r = floor:num
+        elif
+            cond[n == "ceil"]
+            r = ceil:num
+        else
+            r = abs:num
+        if
+            cond[st_kind:a == "dim"]
+            return {"n": r, "u": a["u"]}
+        return r
+    if
+        cond[n == "upper" and len:args == 1]
+        return upper:(st_plain:args[0])
+    if
+        cond[n == "lower" and len:args == 1]
+        return lower:(st_plain:args[0])
+    sc_fail:t:("'" + n + "' não existe no .djo.style (use " + n + "(...) para uma função do CSS, ou f para um mixin)")
+
+f st_template
+    params[p, t]
+    var out = ""
+    for
+        each[part in t["parts"]]
+        if
+            cond[has:part:"lit"]
+            out = out + part["lit"]
+        else
+            var toks = lex:part["src"]:"style"
+            for
+                each[tk in toks]
+                tk["l"] = tk["l"] + part["l"] - 1
+            var sub = {"toks": toks, "pos": 0, "nocall": 0, "scopes": p["scopes"], "mixins": p["mixins"]}
+            var v = st_expr:sub
+            var x = sc_peek:sub
+            if
+                cond[x["k"] != "eof"]
+                sc_fail:x:("no texto com crase, depois da expressão {" + (trim:part["src"]) + "} sobrou " + (sc_describe:x))
+            out = out + (st_plain:v)
+    return {"q": out}
+
+f st_primary
+    params[p]
+    var t = sc_next:p
+    var k = t["k"]
+    if
+        cond[k == "int" or k == "float"]
+        return st_num:t["t"]
+    if
+        cond[k == "dim"]
+        return {"n": st_num:t["n"], "u": t["u"]}
+    if
+        cond[k == "hex"]
+        return t["t"]
+    if
+        cond[k == "str"]
+        return {"q": t["t"]}
+    if
+        cond[k == "tpl"]
+        return st_template:p:t
+    if
+        cond[k == "sym"]
+        var s = t["t"]
+        if
+            cond[s == "("]
+            var saved = p["nocall"]
+            p["nocall"] = 0
+            var e = st_expr:p
+            p["nocall"] = saved
+            sc_expect:p:")"
+            return e
+        if
+            cond[s == "["]
+            arr items = []
+            var mais = true
+            while
+                cond[mais and not (sc_sym:(sc_peek:p):"]")]
+                push:items:(st_expr:p)
+                if
+                    cond[sc_sym:(sc_peek:p):","]
+                    sc_next:p
+                else
+                    mais = false
+            sc_expect:p:"]"
+            return items
+        if
+            cond[s == "{"]
+            map m = {}
+            var mais = true
+            while
+                cond[mais and not (sc_sym:(sc_peek:p):"}")]
+                var key = st_expr:p
+                sc_expect:p:":"
+                m[st_plain:key] = st_expr:p
+                if
+                    cond[sc_sym:(sc_peek:p):","]
+                    sc_next:p
+                else
+                    mais = false
+            sc_expect:p:"}"
+            return m
+        sc_fail:t:("expressão inválida: encontrei '" + s + "'")
+    if
+        cond[k != "id"]
+        sc_fail:t:("expressão inválida: encontrei " + (sc_describe:t))
+    var w = t["t"]
+    if
+        cond[w == "true"]
+        return true
+    if
+        cond[w == "false"]
+        return false
+    if
+        cond[w == "nil"]
+        sc_fail:t:"nil não existe no .djo.style"
+    if
+        cond[w == "pick"]
+        sc_expect:p:"["
+        var saved = p["nocall"]
+        p["nocall"] = 0
+        var c = st_expr:p
+        sc_expect:p:";"
+        var a = st_expr:p
+        sc_expect:p:";"
+        var b = st_expr:p
+        p["nocall"] = saved
+        sc_expect:p:"]"
+        if
+            cond[st_truthy:c]
+            return a
+        return b
+    var n = sc_peek:p
+    // função do CSS: nome colado no '('
+    if
+        cond[sc_sym:n:"(" and not n["f"] and n["c"] == t["c"] + len:w]
+        return st_cssfunc:p:t
+    var found = st_lookup:p:w
+    if
+        cond[sc_sym:n:":" and not n["f"] and p["nocall"] == 0 and found == nil and contains:["range", "len", "str", "join", "min", "max", "round", "floor", "ceil", "abs", "upper", "lower"]:w]
+        sc_next:p
+        var args = st_args:p
+        return st_builtin:p:t:args
+    if
+        cond[w == "Color" and found == nil and sc_sym:n:"." and not n["f"] and (sc_at:p:1)["k"] == "id" and sc_sym:(sc_at:p:2):":"]
+        if
+            cond[p["nocall"] > 0]
+            sc_fail:t:"Color.x:... dentro de outros argumentos precisa de parênteses: (Color.lighten:cor:10)"
+        sc_next:p
+        var fn = sc_next:p
+        sc_next:p
+        var cargs = st_args:p
+        return st_color:p:fn:cargs
+    if
+        cond[found != nil]
+        return found["v"]
+    return w
+
+// ---------- declarações e blocos ----------
+
+// os valores de uma propriedade: itens separados por ',' e palavras separadas por ':'
+f st_values
+    params[p]
+    arr itens = []
+    arr palavras = []
+    var seguir = true
+    while
+        cond[seguir]
+        var v = st_add:p
+        var txt = st_fmt:v:false
+        if
+            cond[v == "important"]
+            txt = "!important"
+        push:palavras:txt
+        var c = sc_peek:p
+        if
+            cond[sc_sym:c:":" and not c["f"]]
+            sc_next:p
+        elif
+            cond[sc_sym:c:"," and not c["f"]]
+            sc_next:p
+            push:itens:(join:palavras:" ")
+            palavras = []
+        else
+            seguir = false
+    push:itens:(join:palavras:" ")
+    return join:itens:", "
+
+f st_skip_block
+    params[b]
+    var p = b["p"]
+    var depth = 0
+    if
+        cond[b["brace"]]
+        depth = 1
+        while
+            cond[depth > 0]
+            var t = sc_next:p
+            if
+                cond[t["k"] == "eof"]
+                sc_fail:b["head"]:"bloco sem '}' para fechar"
+            if
+                cond[sc_sym:t:"{"]
+                depth++
+            elif
+                cond[sc_sym:t:"}"]
+                depth--
+        return nil
+    // sem chaves: tudo até a próxima linha que começa na coluna do cabeçalho (ou antes)
+    while
+        cond[(sc_peek:p)["k"] != "eof" and not ((sc_peek:p)["f"] and (sc_peek:p)["c"] <= b["head"]["c"])]
+        sc_next:p
+    return nil
+
+f st_selectors
+    params[parent, own]
+    arr out = []
+    for
+        each[o in own]
+        if
+            cond[len:parent == 0]
+            push:out:(replace:o:"&":"")
+        else
+            for
+                each[pa in parent]
+                if
+                    cond[contains:o:"&"]
+                    push:out:(replace:o:"&":pa)
+                else
+                    push:out:(pa + " " + o)
+    return out
+
+f st_newblock
+    params[p, sel, at]
+    var b = {"sel": sel, "at": at, "decls": []}
+    push:p["out"]:b
+    return b
+
+// header de bloco: nome[expr, expr]
+f st_header
+    params[p, nome[String]]
+    var t = sc_peek:p
+    if
+        cond[not (sc_id:t:nome) or not (sc_sym:(sc_at:p:1):"[")]
+        return nil
+    sc_next:p
+    sc_next:p
+    arr vals = []
+    var seguir = not (sc_sym:(sc_peek:p):"]")
+    var saved = p["nocall"]
+    p["nocall"] = 0
+    while
+        cond[seguir]
+        push:vals:(st_expr:p)
+        if
+            cond[sc_sym:(sc_peek:p):","]
+            sc_next:p
+        else
+            seguir = false
+    p["nocall"] = saved
+    sc_expect:p:"]"
+    return vals
+
+f st_run
+    params[p, b, ctx]
+    while
+        cond[sc_more:b]
+        st_stmt:p:ctx
+
+f st_stmt
+    params[p, ctx]
+    var t = sc_peek:p
+    var w = ""
+    if
+        cond[t["k"] == "id"]
+        w = t["t"]
+    var n = sc_at:p:1
+    var cabeca = sc_sym:n:"{" or (n["f"] and n["c"] > t["c"]) or (sc_sym:n:"[")
+    if
+        cond[w == "var" or w == "arr" or w == "map"]
+        sc_next:p
+        var nome = sc_ident:p:"o nome da variável"
+        sc_expect:p:"="
+        st_setvar:p:nome["t"]:(st_expr:p)
+        return nil
+    if
+        cond[w == "f" and n["k"] == "id"]
+        return st_mixin_def:p
+    if
+        cond[w == "rule" and sc_sym:n:"{" or (w == "rule" and n["f"])]
+        return st_rule:p:ctx
+    if
+        cond[w == "media" and cabeca]
+        return st_media:p:ctx
+    if
+        cond[w == "keyframes" and cabeca]
+        return st_keyframes:p:ctx
+    if
+        cond[w == "at" and cabeca]
+        return st_at:p:ctx
+    if
+        cond[w == "if" and cabeca]
+        return st_if:p:ctx
+    if
+        cond[w == "for" and cabeca]
+        return st_for:p:ctx
+    if
+        cond[w == "import" and sc_sym:n:":"]
+        sc_next:p
+        sc_next:p
+        var u = st_expr:p
+        push:p["imports"]:("@import url(" + (Json.encode:(st_plain:u)) + ");")
+        return nil
+    if
+        cond[w == "elif" or w == "else"]
+        sc_fail:t:("'" + w + "' sem um 'if' antes")
+    if
+        cond[t["k"] != "id"]
+        sc_fail:t:("esperava uma propriedade ou um bloco, encontrei " + (sc_describe:t))
+    // atribuição: nome = valor
+    if
+        cond[sc_sym:n:"=" and not n["f"]]
+        sc_next:p
+        sc_next:p
+        st_assign:p:w:(st_expr:p):t["l"]
+        return nil
+    if
+        cond[not (sc_sym:n:":") or n["f"]]
+        sc_fail:t:("depois de '" + w + "' esperava ':' (propriedade:valor)")
+    if
+        cond[has:p["mixins"]:w]
+        return st_mixin_call:p:ctx
+    // propriedade
+    sc_next:p
+    sc_next:p
+    if
+        cond[not (st_startsarg:p)]
+        sc_fail:t:("a propriedade '" + w + "' precisa de um valor")
+    var val = st_values:p
+    push:ctx["decls"]:(w + ": " + val + ";")
+    return nil
+
+f st_rule
+    params[p, ctx]
+    var rt = sc_next:p
+    var b = sc_open:p:rt
+    var sels = st_header:p:"sel"
+    if
+        cond[sels == nil or len:sels == 0]
+        sc_fail:rt:"o rule precisa de sel[...] com pelo menos um seletor"
+    arr own = []
+    for
+        each[s in sels]
+        for
+            each[parte in split:(st_plain:s):","]
+            push:own:(trim:parte)
+    var c2 = st_newblock:p:(st_selectors:ctx["sel"]:own):ctx["at"]
+    st_run:p:b:c2
+    sc_close:b:"o rule"
+    return nil
+
+f st_media
+    params[p, ctx]
+    var mt = sc_next:p
+    var b = sc_open:p:mt
+    var q = st_header:p:"query"
+    if
+        cond[q == nil or len:q != 1]
+        sc_fail:mt:"o media precisa de query[\"(max-width: 600px)\"]"
+    var at = []
+    for
+        each[x in ctx["at"]]
+        push:at:x
+    push:at:("@media " + (st_plain:q[0]))
+    var c2 = st_newblock:p:ctx["sel"]:at
+    st_run:p:b:c2
+    sc_close:b:"o media"
+    return nil
+
+f st_keyframes
+    params[p, ctx]
+    var kt = sc_next:p
+    var b = sc_open:p:kt
+    var nm = st_header:p:"name"
+    if
+        cond[nm == nil or len:nm != 1]
+        sc_fail:kt:"o keyframes precisa de name[\"nome\"]"
+    var at = ["@keyframes " + (st_plain:nm[0])]
+    var c2 = {"sel": [], "at": at, "decls": [], "raw": true}
+    st_run:p:b:c2
+    sc_close:b:"o keyframes"
+    return nil
+
+// at{ head["@font-face"] declarações }
+f st_at
+    params[p, ctx]
+    var at = sc_next:p
+    var b = sc_open:p:at
+    var h = st_header:p:"head"
+    if
+        cond[h == nil or len:h != 1]
+        sc_fail:at:"o at precisa de head[\"@font-face\"]"
+    var c2 = st_newblock:p:[st_plain:h[0]]:ctx["at"]
+    st_run:p:b:c2
+    sc_close:b:"o at"
+    return nil
+
+f st_if
+    params[p, ctx]
+    var it = sc_next:p
+    var head = it
+    var feito = false
+    var seguir = true
+    while
+        cond[seguir]
+        var b = sc_open:p:head
+        var c = true
+        if
+            cond[head["t"] != "else"]
+            var t = sc_peek:p
+            if
+                cond[not (sc_id:t:"cond")]
+                sc_fail:head:("'" + head["t"] + "' precisa começar com cond[...]")
+            sc_next:p
+            sc_expect:p:"["
+            c = st_truthy:(st_expr:p)
+            sc_expect:p:"]"
+        if
+            cond[c and not feito]
+            feito = true
+            st_run:p:b:ctx
+        else
+            st_skip_block:b
+        sc_close:b:("o " + head["t"])
+        var nt = sc_peek:p
+        if
+            cond[head["t"] != "else" and (sc_id:nt:"elif" or sc_id:nt:"else") and (not nt["f"] or nt["c"] == it["c"])]
+            head = sc_next:p
+        else
+            seguir = false
+    return nil
+
+f st_for
+    params[p, ctx]
+    var ft = sc_next:p
+    var b = sc_open:p:ft
+    var e = sc_peek:p
+    if
+        cond[not (sc_id:e:"each")]
+        sc_fail:ft:"o for precisa começar com each[item in lista]"
+    sc_next:p
+    sc_expect:p:"["
+    arr vars = []
+    var mais = true
+    while
+        cond[mais]
+        var v = sc_ident:p:"o nome da variável do for"
+        push:vars:v["t"]
+        if
+            cond[sc_sym:(sc_peek:p):","]
+            sc_next:p
+        else
+            mais = false
+    var inn = sc_peek:p
+    if
+        cond[not (sc_id:inn:"in")]
+        sc_fail:inn:"esperava 'in' no each"
+    sc_next:p
+    var it = st_expr:p
+    sc_expect:p:"]"
+    var ini = p["pos"]
+    arr voltas = []
+    var k = st_kind:it
+    if
+        cond[k == "map"]
+        for
+            each[chave, valor in it]
+            push:voltas:[chave, valor]
+    elif
+        cond[k == "arr"]
+        var i = 0
+        for
+            each[valor in it]
+            push:voltas:[i, valor]
+            i++
+    else
+        sc_fail:ft:"o each do estilo percorre listas e mapas"
+    if
+        cond[len:voltas == 0]
+        st_skip_block:b
+    else
+        for
+            each[volta in voltas]
+            p["pos"] = ini
+            st_push:p
+            if
+                cond[len:vars == 2]
+                st_setvar:p:vars[0]:volta[0]
+                st_setvar:p:vars[1]:volta[1]
+            else
+                if
+                    cond[k == "map"]
+                    st_setvar:p:vars[0]:volta[0]
+                else
+                    st_setvar:p:vars[0]:volta[1]
+            st_run:p:b:ctx
+            st_pop:p
+    sc_close:b:"o for"
+    return nil
+
+// ---------- mixins (f) ----------
+
+f st_mixin_def
+    params[p]
+    var ft = sc_next:p
+    var name = sc_ident:p:"o nome do mixin"
+    var b = sc_open:p:ft
+    arr names = []
+    map defaults = {}
+    if
+        cond[sc_more:b and sc_id:(sc_peek:p):"params"]
+        sc_next:p
+        sc_expect:p:"["
+        var mais = not (sc_sym:(sc_peek:p):"]")
+        while
+            cond[mais]
+            var n = sc_ident:p:"o nome do parâmetro"
+            push:names:n["t"]
+            if
+                cond[sc_sym:(sc_peek:p):"="]
+                sc_next:p
+                defaults[n["t"]] = st_expr:p
+            if
+                cond[sc_sym:(sc_peek:p):","]
+                sc_next:p
+            else
+                mais = false
+        sc_expect:p:"]"
+    p["mixins"][name["t"]] = {"b": b, "pos": p["pos"], "names": names, "defaults": defaults}
+    st_skip_block:b
+    sc_close:b:("o mixin '" + name["t"] + "'")
+    return nil
+
+f st_mixin_call
+    params[p, ctx]
+    var t = sc_next:p
+    sc_next:p
+    var args = st_args:p
+    var m = p["mixins"][t["t"]]
+    if
+        cond[len:args > len:m["names"]]
+        sc_fail:t:("o mixin '" + t["t"] + "' recebe no máximo " + (str:(len:m["names"])) + " argumento(s)")
+    var volta = p["pos"]
+    p["depth"] = p["depth"] + 1
+    if
+        cond[p["depth"] > 100]
+        sc_fail:t:"mixins chamando mixins demais (recursão sem fim?)"
+    st_push:p
+    var i = 0
+    for
+        each[nm in m["names"]]
+        if
+            cond[i < len:args]
+            st_setvar:p:nm:args[i]
+        elif
+            cond[has:m["defaults"]:nm]
+            st_setvar:p:nm:m["defaults"][nm]
+        else
+            sc_fail:t:("o mixin '" + t["t"] + "' precisa do argumento '" + nm + "'")
+        i++
+    p["pos"] = m["pos"]
+    st_run:p:m["b"]:ctx
+    st_pop:p
+    p["depth"] = p["depth"] - 1
+    p["pos"] = volta
+    return nil
+
+// ---------- saída ----------
+
+f st_print
+    params[p]
+    arr lines = []
+    for
+        each[i in p["imports"]]
+        push:lines:i
+    arr cur = []
+    for
+        each[b in p["out"]]
+        if
+            cond[len:b["decls"] > 0]
+            // fecha o que não vale mais e abre o novo
+            var comum = 0
+            var seguir = true
+            while
+                cond[seguir and comum < len:cur and comum < len:b["at"]]
+                if
+                    cond[cur[comum] == b["at"][comum]]
+                    comum++
+                else
+                    seguir = false
+            var j = (len:cur) - 1
+            while
+                cond[j >= comum]
+                push:lines:((repeat:"  ":j) + "}")
+                j--
+            arr novo = []
+            for
+                each[x in cur]
+                if
+                    cond[len:novo < comum]
+                    push:novo:x
+            var m = comum
+            while
+                cond[m < len:b["at"]]
+                push:novo:b["at"][m]
+                push:lines:((repeat:"  ":m) + b["at"][m] + " {")
+                m++
+            cur = novo
+            var nivel = len:b["at"]
+            push:lines:((repeat:"  ":nivel) + (join:b["sel"]:", ") + " {")
+            for
+                each[d in b["decls"]]
+                push:lines:((repeat:"  ":(nivel + 1)) + d)
+            push:lines:((repeat:"  ":nivel) + "}")
+    var j = (len:cur) - 1
+    while
+        cond[j >= 0]
+        push:lines:((repeat:"  ":j) + "}")
+        j--
+    return join:lines:"\n"
+
+f st_compile
+    params[src[String], nome[String]]
+    var toks = lex:src:"style"
+    var p = {"toks": toks, "pos": 0, "nocall": 0, "scopes": [{}], "mixins": {}, "out": [], "imports": [], "depth": 0}
+    var raiz = st_newblock:p:[]:[]
+    while
+        cond[(sc_peek:p)["k"] != "eof"]
+        st_stmt:p:raiz
+    if
+        cond[len:raiz["decls"] > 0]
+        sc_fail:toks[0]:"propriedades soltas fora de um rule{ sel[...] }"
+    return "/* gerado pelo djo-front a partir de " + nome + " (não edite) */\n" + (st_print:p) + "\n"

@@ -656,6 +656,10 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request, rt *route, 
 	file := filepath.Join(s.root, filepath.FromSlash(rt.static), filepath.FromSlash(path.Clean("/"+rest)))
 	real, err := filepath.EvalSymlinks(file)
 	if err != nil || !withinRoot(s.realRoot, real) || !isFile(real) {
+		if src := s.frontSource(filepath.Dir(file), filepath.Base(file)); src != "" && !hidden("/"+rest) {
+			s.serveFront(w, r, src)
+			return
+		}
 		s.notFound(w, r)
 		return
 	}
