@@ -1,0 +1,6 @@
+var frase = "ação de graças"
+print slice:frase:0:4
+print slice:frase:5
+// saída:
+// ação
+// de graças

@@ -1,0 +1,5 @@
+print "começo"
+print nome_que_nao_existe
+// saída:
+// começo
+// erro (linha 2): variável 'nome_que_nao_existe' não existe

@@ -1,0 +1,14 @@
+{% if{ cond[Http.method: == "POST"] %}
+  {% if{ cond[not (Session.verify:(Http.form:"_token"))] %}
+    {% Http.status:403 %}
+    <p>token inválido</p>
+  {% } else{ %}
+    <p>Recebido de {{ Http.form:"nome" }}</p>
+  {% } %}
+{% } else{ %}
+<form method="post">
+  <input type="hidden" name="_token" value="{{ Session.token: }}">
+  <input name="nome">
+  <button>Enviar</button>
+</form>
+{% } %}

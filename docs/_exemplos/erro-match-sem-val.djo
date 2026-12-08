@@ -1,0 +1,4 @@
+match
+    case[1] print "a"
+// saída:
+// erro (linha 1): o match precisa começar com val[...]

@@ -1,0 +1,4 @@
+var m = {"a": 1}
+print m["b"]["c"]
+// saída:
+// erro (linha 2): só dá para usar [ ] em Arr, Map ou String, mas m["b"] é nil (a chave existe? o Db.one achou a linha?)

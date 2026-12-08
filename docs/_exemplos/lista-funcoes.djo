@@ -1,0 +1,24 @@
+var q = [1, 2]
+var r = q
+push:r:3
+print q
+print push:q:4
+print q
+print len:[]
+print len:(range:0:0)
+print range:3:1
+print contains:q:3
+print index:q:4
+print join:q:", "
+print slice:q:1:3
+// saída:
+// [1, 2, 3]
+// nil
+// [1, 2, 3, 4]
+// 0
+// 0
+// []
+// true
+// 3
+// 1, 2, 3, 4
+// [2, 3]

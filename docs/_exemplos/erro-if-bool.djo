@@ -1,0 +1,6 @@
+var a = 1
+if
+    cond[a]
+    print "x"
+// saída:
+// erro (linha 2): a condição do if precisa ser Bool, mas é Int

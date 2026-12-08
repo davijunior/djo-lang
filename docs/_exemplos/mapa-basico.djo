@@ -1,0 +1,11 @@
+map pessoa = {"nome": "Ana", "idade": 30}
+pessoa["cidade"] = "Rio"
+print pessoa["nome"]
+print pessoa["nada"] ?? "sem"
+print pessoa
+print len:pessoa
+// saída:
+// Ana
+// sem
+// {"nome": "Ana", "idade": 30, "cidade": "Rio"}
+// 3

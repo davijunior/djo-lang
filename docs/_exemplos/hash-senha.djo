@@ -1,0 +1,25 @@
+var a = Hash.password:"senha-de-teste"
+var b = Hash.password:"senha-de-teste"
+print a == b
+print Hash.verify:"senha-de-teste":a
+print Hash.verify:"senha-de-teste":b
+print Hash.verify:"outra":a
+print len:a
+print slice:a:0:14
+print Hash.verify:"x":"lixo"
+print Hash.equal:"abc":"abc"
+print Hash.equal:"abc":"abd"
+print len:(Hash.random:16)
+print Hash.sha256:"abc"
+// saída:
+// false
+// true
+// true
+// false
+// 80
+// pbkdf2$600000$
+// false
+// true
+// false
+// 32
+// ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad

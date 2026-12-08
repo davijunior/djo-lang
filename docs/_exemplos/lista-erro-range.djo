@@ -1,0 +1,3 @@
+print len:range:0:0
+// saída:
+// erro (linha 1): 'len' espera 1 argumento(s), recebeu 3; 'range' parece uma chamada usada como argumento: ponha-a entre parênteses (f:a:(range:x)) ou guarde o resultado numa variável antes

@@ -1,0 +1,16 @@
+print DateTime.parse:"2025-01-31T14:05:00-03:00"
+print DateTime.parse:"2025-01-31 14:05:00"
+print DateTime.parse:"31/01/2025 14:05":"DD/MM/YYYY HH:mm"
+print DateTime.parse:"x"
+var d = Date.make:2025:1:31
+print DateTime.of:d
+print DateTime.end_of:d
+print Date.of:(DateTime.make:2025:1:31:14:5:0)
+// saída:
+// 2025-01-31T17:05:00Z
+// 2025-01-31T14:05:00Z
+// 2025-01-31T14:05:00Z
+// nil
+// 2025-01-31T00:00:00Z
+// 2025-01-31T23:59:59Z
+// 2025-01-31

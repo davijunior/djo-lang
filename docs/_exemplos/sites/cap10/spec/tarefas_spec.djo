@@ -1,0 +1,23 @@
+f it_limpar_titulo_tira_espacos
+    expect.eq:(limpar_titulo:"  estudar  "):"estudar"
+
+f it_titulo_vazio_da_erro
+    expect.raises:"limpar_titulo":["   "]:"vazio"
+
+f it_comeca_sem_tarefas
+    expect.eq:(listar:):[]
+
+f it_adicionar_grava_no_banco
+    adicionar:"estudar"
+    adicionar:"descansar"
+    expect.len:(listar:):2
+    expect.eq:(pendentes:):2
+
+f it_pagina_mostra_as_tarefas
+    adicionar:"estudar"
+    var r = Spec.get:"/"
+    expect.status:r:200
+    expect.include:r["body"]:"<li>estudar</li>"
+
+f it_titulo_vazio_tem_codigo
+    expect.raises_code:"limpar_titulo":["   "]:"titulo_vazio"

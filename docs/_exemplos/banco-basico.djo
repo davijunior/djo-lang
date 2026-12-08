@@ -1,0 +1,21 @@
+var db = Db.open:"loja.db"
+Db.exec:db:"DROP TABLE IF EXISTS posts"
+Db.exec:db:"CREATE TABLE posts (id INTEGER PRIMARY KEY, titulo TEXT, nota REAL, ativo INTEGER)"
+var r = Db.exec:db:"INSERT INTO posts (titulo, nota, ativo) VALUES (?, ?, ?)":["Olá", 4.5, true]
+print r
+Db.exec:db:"INSERT INTO posts (titulo, nota) VALUES (?, ?)":["Tchau", nil]
+var todos = Db.query:db:"SELECT * FROM posts ORDER BY id"
+print todos
+print todos[0]["titulo"]
+print Db.one:db:"SELECT * FROM posts WHERE id = ?":[2]
+print Db.one:db:"SELECT * FROM posts WHERE id = ?":[99]
+print Db.kind:db
+print db
+// saída:
+// {"changes": 1, "last_id": 1}
+// [{"id": 1, "titulo": "Olá", "nota": 4.5, "ativo": 1}, {"id": 2, "titulo": "Tchau", "nota": nil, "ativo": nil}]
+// Olá
+// {"id": 2, "titulo": "Tchau", "nota": nil, "ativo": nil}
+// nil
+// sqlite
+// <Db sqlite loja.db>

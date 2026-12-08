@@ -1,0 +1,26 @@
+{% var erro = nil %}
+{% if{ cond[Http.method: == "POST"] %}
+  {% if{ cond[not (Session.verify:(Http.form:"_token"))] %}
+    {% Http.status:403 %}
+    {% erro = "token inválido" %}
+  {% } else{ %}
+    {% var db = Db.open:"usuarios.db" %}
+    {% var u = Db.one:db:"SELECT id, nome, senha FROM usuarios WHERE nome = ?":[Http.form:"nome"] %}
+    {% if{ cond[u != nil and (Hash.verify:(Http.form:"senha"):u["senha"])] %}
+      {% Session.renew: %}
+      {% Session.set:"usuario_id":u["id"] %}
+      {% Session.set:"usuario_nome":u["nome"] %}
+      {% Http.redirect:"/painel" %}
+    {% } else{ %}
+      {% Http.status:401 %}
+      {% erro = "nome ou senha incorretos" %}
+    {% } %}
+  {% } %}
+{% } %}
+{% if{ cond[erro != nil] %}<p>{{ erro }}</p>{% } %}
+<form method="post">
+  <input type="hidden" name="_token" value="{{ Session.token: }}">
+  <input name="nome">
+  <input name="senha" type="password">
+  <button>Entrar</button>
+</form>

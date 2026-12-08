@@ -1,0 +1,5 @@
+var db = Db.open:"erro3.db"
+Db.exec:db:"CREATE TABLE IF NOT EXISTS t (a INTEGER)"
+Db.exec:db:"INSERT INTO t VALUES (?)"
+// saída:
+// erro (linha 3): Db.exec: missing argument with index 1

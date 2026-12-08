@@ -1,0 +1,4 @@
+var db = Db.open:"erro2.db"
+print Db.query:db:"SELECT * FROM nao_existe"
+// saída:
+// erro (linha 2): Db.query: SQL logic error: no such table: nao_existe (1)

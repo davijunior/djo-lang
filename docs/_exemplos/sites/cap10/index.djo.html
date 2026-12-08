@@ -1,0 +1,7 @@
+{% var itens = listar: %}
+<h1>Tarefas ({{ pendentes: }} pendentes)</h1>
+<ul>
+{% for { each[t in itens] %}
+  <li>{{ t["titulo"] }}</li>
+{% } %}
+</ul>

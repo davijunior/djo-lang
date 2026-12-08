@@ -1,0 +1,7 @@
+f soma{
+    params[a, b]
+    return a + b
+}
+print soma:1
+// saída:
+// erro (linha 5): 'soma' espera 2 argumento(s) (a, b), recebeu 1

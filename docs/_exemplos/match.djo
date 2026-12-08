@@ -1,0 +1,20 @@
+var nota = 9
+match
+    val[nota]
+    case[10] print "perfeito"
+    case[8, 9] print "ótimo"
+    else print "continue estudando"
+var cor = "azul"
+match
+    val[cor]
+    case["verde"] print "é verde"
+    else print "outra: " + cor
+var n = 2
+match
+    val[n]
+    case[1] print "um"
+print "fim"
+// saída:
+// ótimo
+// outra: azul
+// fim

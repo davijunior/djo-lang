@@ -1,0 +1,4 @@
+var d = Date.make:2025:1:31
+print Date.parse:"2025-03-30" - d
+// saída:
+// erro (linha 2): não dá para usar '-' entre String e Date

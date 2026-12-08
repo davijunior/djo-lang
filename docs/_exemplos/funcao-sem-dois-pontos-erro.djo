@@ -1,0 +1,5 @@
+f a
+    return 1
+print a
+// saída:
+// erro (linha 3): 'a' é uma função; para chamar use 'a:'

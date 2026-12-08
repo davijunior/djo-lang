@@ -1,0 +1,6 @@
+for{
+    each[x in 5]
+    print x
+}
+// saída:
+// erro (linha 1): o for percorre Arr, Map ou String, mas isso é Int

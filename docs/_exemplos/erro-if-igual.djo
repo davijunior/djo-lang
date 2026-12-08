@@ -1,0 +1,6 @@
+var a = 1
+if
+    cond[a = 1]
+    print "x"
+// saída:
+// erro (linha 3): esperava ']' para fechar cond, encontrei '='

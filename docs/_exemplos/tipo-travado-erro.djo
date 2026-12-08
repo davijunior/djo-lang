@@ -1,0 +1,8 @@
+var livre = 1
+livre = "agora é texto"
+print livre
+arr lista = [1]
+lista = 5
+// saída:
+// agora é texto
+// erro (linha 5): 'lista' é Arr e não pode receber Int

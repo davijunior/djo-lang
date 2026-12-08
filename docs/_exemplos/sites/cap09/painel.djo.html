@@ -1,0 +1,8 @@
+{% if{ cond[Session.get:"usuario_id" == nil] %}
+  {% Http.redirect:"/login" %}
+{% } %}
+<h1>Olá, {{ Session.get:"usuario_nome" }}</h1>
+<form method="post" action="/sair">
+  <input type="hidden" name="_token" value="{{ Session.token: }}">
+  <button>Sair</button>
+</form>

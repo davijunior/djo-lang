@@ -1,0 +1,4 @@
+var d = Date.make:2025:1:31
+print d.format:"HH:mm"
+// saída:
+// erro (linha 2): Date.format: Date não tem hora (use só YYYY, MM e DD; para hora use DateTime)

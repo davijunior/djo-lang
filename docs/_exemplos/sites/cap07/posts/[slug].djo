@@ -1,0 +1,2 @@
+Http.setheader:"Content-Type":"text/plain; charset=utf-8"
+print "post: " + (param:"slug")

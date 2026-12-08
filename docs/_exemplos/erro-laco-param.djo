@@ -1,0 +1,7 @@
+while{
+    cond[i < 3]
+    print i
+    i++
+}
+// saída:
+// erro (linha 2): variável 'i' não existe

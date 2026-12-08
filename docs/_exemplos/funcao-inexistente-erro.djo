@@ -1,0 +1,3 @@
+print naoexiste:1
+// saída:
+// erro (linha 1): função ou struct 'naoexiste' não existe

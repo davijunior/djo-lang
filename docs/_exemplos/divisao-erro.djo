@@ -1,0 +1,3 @@
+print 5 / 0
+// saída:
+// erro (linha 1): divisão por zero

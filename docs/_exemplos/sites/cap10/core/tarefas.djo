@@ -1,0 +1,32 @@
+// As regras do site ficam aqui. As páginas e os testes chamam estas funções pelo nome.
+
+f abrir
+    Db.open:"tarefas.db"
+    Db.exec:"CREATE TABLE IF NOT EXISTS tarefas (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, feita INTEGER NOT NULL DEFAULT 0)"
+
+f limpar_titulo
+    params[texto[String]]
+    var t = trim:texto
+    if
+        cond[len:t == 0]
+        reject:"titulo_vazio":"o título não pode ficar vazio"
+    return t
+
+f adicionar
+    params[titulo[String]]
+    var t = limpar_titulo:titulo
+    abrir:
+    Db.exec:"INSERT INTO tarefas (titulo) VALUES (?)":[t]
+
+f listar
+    abrir:
+    return Db.query:"SELECT id, titulo, feita FROM tarefas ORDER BY id"
+
+f pendentes
+    var n = 0
+    for
+        each[t in listar:]
+        if
+            cond[t["feita"] == 0]
+            n = n + 1
+    return n

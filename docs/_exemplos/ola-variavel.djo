@@ -1,0 +1,7 @@
+var nome = "Ana"
+var anos = 30
+print "Olá, " + nome
+print anos + 1
+// saída:
+// Olá, Ana
+// 31

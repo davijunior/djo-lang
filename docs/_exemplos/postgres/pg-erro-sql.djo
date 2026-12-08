@@ -1,0 +1,4 @@
+var db = Db.open:"${DATABASE_URL}"
+Db.query:db:"SELEC 1"
+// saída:
+// erro (linha 2): Db.query: pq: syntax error at or near "SELEC" at column 1 (42601)

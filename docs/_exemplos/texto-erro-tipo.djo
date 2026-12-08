@@ -1,0 +1,3 @@
+print upper:5
+// saída:
+// erro (linha 1): 'upper' espera String no argumento 1, mas recebeu Int

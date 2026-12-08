@@ -1,0 +1,15 @@
+print repeat:"ab":3
+print padleft:"7":2:"0"
+print padright:"7":3:"."
+print padleft:"abc":2:"0"
+print slug:"Olá, Mundo!"
+print escape:"<b>oi & tchau</b>"
+print len:"ação"
+// saída:
+// ababab
+// 07
+// 7..
+// abc
+// ola-mundo
+// &lt;b&gt;oi &amp; tchau&lt;/b&gt;
+// 4

@@ -1,0 +1,7 @@
+f soma{
+    params[n1[Int], n2]
+    return n1 + n2
+}
+print soma:"a":2
+// saída:
+// erro (linha 5): o parâmetro 'n1' de 'soma' deve ser Int, mas recebeu String

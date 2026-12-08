@@ -1,0 +1,3 @@
+print "a" + 1
+// saída:
+// erro (linha 1): não dá para usar '+' entre String e Int (para juntar texto e número converta com str:número)

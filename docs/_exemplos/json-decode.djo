@@ -1,0 +1,10 @@
+var fundo = Json.decode:"{\"u\": {\"nome\": \"Zoé\", \"fones\": [1, 2.5, \"x\"], \"ativo\": false, \"nada\": null}}"
+print fundo["u"]["nome"]
+print fundo["u"]["fones"]
+print fundo["u"]["nada"]
+print fundo
+// saída:
+// Zoé
+// [1, 2.5, "x"]
+// nil
+// {"u": {"nome": "Zoé", "fones": [1, 2.5, "x"], "ativo": false, "nada": nil}}

@@ -1,0 +1,27 @@
+var db = Db.open:"${DATABASE_URL}"
+Db.exec:db:"DROP TABLE IF EXISTS contas"
+Db.exec:db:"CREATE TABLE contas (id INTEGER PRIMARY KEY, saldo INTEGER)"
+Db.exec:db:"INSERT INTO contas VALUES (1, 100)"
+uniq promise{
+    Db.begin:db
+    Db.exec:db:"UPDATE contas SET saldo = saldo - ? WHERE id = ?":[10, 1]
+    reject:"limite":"acima do limite"
+    Db.commit:db
+}error{
+    [err]
+    print "nada mudou: " + err["msg"]
+}
+print (Db.one:db:"SELECT saldo FROM contas WHERE id = 1")["saldo"]
+Db.begin:db
+uniq promise{
+    Db.exec:db:"UPDATE contas SET saldo = 0"
+}error{
+    [err]
+    print "recusado: " + err["msg"]
+}
+Db.rollback:db
+Db.exec:db:"DROP TABLE contas"
+// saída:
+// nada mudou: acima do limite
+// 100
+// recusado: 'Db.exec': há uma transação aberta (Db.begin) fora do promise; use o Db antes do begin ou depois do commit

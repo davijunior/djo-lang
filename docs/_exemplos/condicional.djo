@@ -1,0 +1,11 @@
+var idade = 15
+if
+    cond[idade >= 18]
+    print "adulto"
+elif
+    cond[idade >= 12]
+    print "jovem"
+else
+    print "criança"
+// saída:
+// jovem

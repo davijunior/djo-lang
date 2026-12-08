@@ -1,0 +1,4 @@
+var db = Db.open:"mysql://root:${DB_SENHA}@127.0.0.1:53306/teste"
+Db.query:db:"SELEC 1"
+// saída:
+// erro (linha 2): Db.query: Error 1064 (42000): You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'SELEC 1' at line 1

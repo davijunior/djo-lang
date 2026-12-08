@@ -1,0 +1,7 @@
+if
+    cond[Http.method: != "POST" or not (Session.verify:(Http.form:"_token"))]
+    Http.status:403
+    print "token inválido"
+else
+    Session.destroy:
+    Http.redirect:"/login"

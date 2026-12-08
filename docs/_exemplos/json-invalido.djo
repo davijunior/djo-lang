@@ -1,0 +1,17 @@
+print Json.decode:"{quebrado"
+print Json.decode:"[1, 2"
+print Json.decode:""
+print Json.decode:"null"
+print Json.valid:"null"
+print Json.valid:"{quebrado"
+print Json.valid:"{\"a\": 1}"
+print Json.decode:"123"
+// saída:
+// nil
+// nil
+// nil
+// nil
+// true
+// false
+// true
+// 123

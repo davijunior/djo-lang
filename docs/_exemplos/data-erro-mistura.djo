@@ -1,0 +1,5 @@
+var d = Date.make:2025:1:31
+var t = DateTime.make:2025:1:31
+print d < t
+// saída:
+// erro (linha 3): Date e DateTime não se misturam: use data.date (ou DateTime.of:data) para comparar na mesma unidade

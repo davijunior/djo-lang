@@ -1,0 +1,11 @@
+print str:42
+print str:[1, 2]
+print upper:"ação"
+print lower:"AÇÃO"
+print "[" + (trim:"  oi  ") + "]"
+// saída:
+// 42
+// [1, 2]
+// AÇÃO
+// ação
+// [oi]

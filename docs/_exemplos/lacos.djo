@@ -1,0 +1,25 @@
+while{
+    cond[i < 3]
+    params[var i = 0]
+    print i
+    i++
+}
+until{
+    eng[j = 0 ; j == 3 ; j++]
+    print j
+}
+for{ each[fruta in ["maçã", "uva"]] print fruta }
+for{ each[letra in "ação"] print letra }
+// saída:
+// 0
+// 1
+// 2
+// 0
+// 1
+// 2
+// maçã
+// uva
+// a
+// ç
+// ã
+// o

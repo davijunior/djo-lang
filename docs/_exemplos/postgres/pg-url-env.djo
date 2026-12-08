@@ -1,0 +1,6 @@
+var db = Db.open:"${DATABASE_URL}"
+print Db.kind:db
+print (Db.one:db:"SELECT 1 AS um")["um"]
+// saída:
+// postgres
+// 1

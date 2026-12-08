@@ -1,0 +1,18 @@
+map pessoa = {"nome": "Ana", "tags": ["a", "b"]}
+var texto = Json.encode:pessoa
+print texto
+var d = Json.decode:texto
+print d["tags"][0]
+print Json.encode:{"nome": "José", "cidade": "São Paulo", "ok": true, "x": nil, "n": 1.5}
+print Json.encode:{1: "um"}
+print Json.encode:[1, "a", nil]
+print Json.encode:"<a&b>"
+print Json.decode:(Json.encode:"<a&b>")
+// saída:
+// {"nome":"Ana","tags":["a","b"]}
+// a
+// {"nome":"José","cidade":"São Paulo","ok":true,"x":null,"n":1.5}
+// {"1":"um"}
+// [1,"a",null]
+// "\u003ca\u0026b\u003e"
+// <a&b>

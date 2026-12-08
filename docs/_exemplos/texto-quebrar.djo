@@ -1,0 +1,9 @@
+print split:"a,b,c":","
+print join:["a", "b", "c"]:"-"
+print join:[1, 2]:"+"
+print replace:"banana":"an":"AN"
+// saída:
+// ["a", "b", "c"]
+// a-b-c
+// 1+2
+// bANANa

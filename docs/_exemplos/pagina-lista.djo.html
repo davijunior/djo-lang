@@ -1,0 +1,24 @@
+{% var itens = ["pão", "<b>leite</b>", "café"] %}
+<ul>
+{% for{ each[item in itens] %}
+  <li>{{ item }}</li>
+{% } %}
+</ul>
+<p>Total: {{ len:itens }}</p>
+{% if{ cond[len:itens > 2] %}
+  <p>Vários itens.</p>
+{% } else{ %}
+  <p>Poucos.</p>
+{% } %}
+<p>Sem escapar: {{! "<b>negrito</b>" }}</p>
+{# isto é um comentário #}
+{# saída:
+<ul>
+  <li>pão</li>
+  <li>&lt;b&gt;leite&lt;/b&gt;</li>
+  <li>café</li>
+</ul>
+<p>Total: 3</p>
+  <p>Vários itens.</p>
+<p>Sem escapar: <b>negrito</b></p>
+#}

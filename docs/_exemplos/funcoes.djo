@@ -1,0 +1,32 @@
+f saudar
+    print "oi"
+
+f soma{
+    params[n1[Int], n2]
+    return n1 + n2
+}
+
+f dobro{
+    params[n]
+    return n * 2
+}
+
+f sem_return{
+    params[x]
+    var y = x
+}
+
+saudar:
+print soma:3:2
+print dobro:21
+print sem_return:1
+print (dobro:2) + (dobro:3)
+var r = soma:1:2
+print r
+// saída:
+// oi
+// 5
+// 42
+// nil
+// 10
+// 3

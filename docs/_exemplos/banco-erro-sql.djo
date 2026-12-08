@@ -1,0 +1,4 @@
+var db = Db.open:"erro.db"
+Db.query:db:"SELEC 1"
+// saída:
+// erro (linha 2): Db.query: SQL logic error: near "SELEC": syntax error (1)

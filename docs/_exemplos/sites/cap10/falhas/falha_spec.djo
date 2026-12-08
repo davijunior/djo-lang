@@ -1,0 +1,17 @@
+f it_conta_errada
+    adicionar:"estudar"
+    expect.eq:(pendentes:):2
+
+f it_chama_funcao_inexistente
+    voar:
+
+f it_codigo_do_erro
+    var r = Spec.try:"limpar_titulo":["  "]
+    expect.be_false:r["ok"]
+    expect.eq:r["code"]:"titulo_vazio"
+
+f it_ainda_nao
+    Spec.skip:"falta decidir a regra"
+
+f it_codigo_trocado
+    expect.raises_code:"limpar_titulo":["  "]:"outro_codigo"

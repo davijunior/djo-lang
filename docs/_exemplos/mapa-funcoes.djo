@@ -1,0 +1,19 @@
+map pessoa = {"nome": "Ana", "idade": 30, "cidade": "Rio"}
+print keys:pessoa
+print values:pessoa
+print has:pessoa:"nome"
+print has:pessoa:"x"
+print del:pessoa:"idade"
+print del:pessoa:"idade"
+print pessoa
+var vazio = {"a": nil}
+print has:vazio:"a"
+// saída:
+// ["nome", "idade", "cidade"]
+// ["Ana", 30, "Rio"]
+// true
+// false
+// true
+// false
+// {"nome": "Ana", "cidade": "Rio"}
+// true

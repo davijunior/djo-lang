@@ -1,0 +1,6 @@
+print "antes"
+print slice:5:1
+print "depois"
+// saída:
+// antes
+// erro (linha 2): 'slice' espera String ou Arr, mas recebeu Int

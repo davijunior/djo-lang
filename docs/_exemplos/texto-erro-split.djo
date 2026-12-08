@@ -1,0 +1,3 @@
+print split:"abc":""
+// saída:
+// erro (linha 1): split: o separador não pode ser vazio

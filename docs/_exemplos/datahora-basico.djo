@@ -1,0 +1,22 @@
+var t = DateTime.make:2025:1:31:14:5:0
+print t
+print t.hour
+print t.minute
+print t.unix
+print t.date
+print t + 3600
+print (t + 60) - t
+print t.format:"DD/MM/YYYY HH:mm"
+print DateTime.make:2025:1:31
+print DateTime.from_unix:0
+// saída:
+// 2025-01-31T14:05:00Z
+// 14
+// 5
+// 1738332300
+// 2025-01-31
+// 2025-01-31T15:05:00Z
+// 60
+// 31/01/2025 14:05
+// 2025-01-31T00:00:00Z
+// 1970-01-01T00:00:00Z

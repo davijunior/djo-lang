@@ -1,0 +1,3 @@
+for{ each[f in ["a"]] print f }
+// saída:
+// erro (linha 1): esperava nome da variável do for, mas 'f' é palavra reservada da djo (declara função); escolha outro nome para a variável (ex.: fn1)

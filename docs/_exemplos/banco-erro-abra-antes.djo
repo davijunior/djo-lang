@@ -1,0 +1,4 @@
+var db = Db.open:"erro4.db"
+print Db.query:"SELECT 1 AS um"
+// saída:
+// erro (linha 2): Db.query: abra o banco antes: abra o banco com var db = Db.open:"arquivo.db" e passe-o: Db.query:db:"SELECT ..." (um var db = Db.open não define o banco padrão do jeito antigo)

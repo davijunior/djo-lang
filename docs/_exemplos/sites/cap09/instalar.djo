@@ -1,0 +1,6 @@
+Http.setheader:"Content-Type":"text/plain; charset=utf-8"
+var db = Db.open:"usuarios.db"
+Db.exec:db:"CREATE TABLE IF NOT EXISTS usuarios (id INTEGER PRIMARY KEY, nome TEXT UNIQUE, senha TEXT)"
+Db.exec:db:"DELETE FROM usuarios"
+Db.exec:db:"INSERT INTO usuarios (nome, senha) VALUES (?, ?)":["ana", Hash.password:"senha-de-teste"]
+print "pronto"

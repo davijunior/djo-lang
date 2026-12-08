@@ -1,0 +1,16 @@
+var nome = "Ana"
+var idade = 30
+var preco = 9.5
+var ativo = true
+var nada = nil
+print nome
+print idade
+print preco
+print ativo
+print nada
+// saída:
+// Ana
+// 30
+// 9.5
+// true
+// nil

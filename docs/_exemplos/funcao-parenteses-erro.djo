@@ -1,0 +1,3 @@
+print len:"olá" + len:[1, 2]
+// saída:
+// erro (linha 1): 'len' espera 1 argumento(s), recebeu 2

@@ -1,0 +1,9 @@
+print "[" + (slice:"abc":2:2) + "]"
+print "[" + (slice:"abc":2:1) + "]"
+print "[" + (slice:"abc":5) + "]"
+print slice:"abc":1:99
+// saída:
+// []
+// []
+// []
+// bc

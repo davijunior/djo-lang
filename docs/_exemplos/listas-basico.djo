@@ -1,0 +1,12 @@
+var frutas = ["maçã", "uva"]
+print len:frutas
+push:frutas:"pera"
+print frutas
+print frutas[2]
+frutas[0] = "manga"
+print frutas
+// saída:
+// 2
+// ["maçã", "uva", "pera"]
+// pera
+// ["manga", "uva", "pera"]

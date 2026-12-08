@@ -1,0 +1,14 @@
+map pessoa = {"nome": "Ana", "cidade": "Rio"}
+for{
+    each[chave, valor in pessoa]
+    print chave + " = " + (str:valor)
+}
+var t = {"a": [1, 2], "b": {"c": 3}}
+print t["b"]["c"]
+var n = {1: "um", "k": "v"}
+print n[1]
+// saída:
+// nome = Ana
+// cidade = Rio
+// 3
+// um

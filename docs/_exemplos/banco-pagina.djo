@@ -1,0 +1,15 @@
+var db = Db.open:"pag.db"
+Db.exec:db:"DROP TABLE IF EXISTS n"
+Db.exec:db:"CREATE TABLE n (id INTEGER PRIMARY KEY, v TEXT)"
+for{ each[i in range:1:8] Db.exec:db:"INSERT INTO n (v) VALUES (?)":["item" + (str:i)] }
+var r = Db.page:db:"SELECT id, v FROM n ORDER BY id":[]:{"limite": 3, "pagina": 2, "total": true}
+print r
+var u = Db.page:db:"SELECT id FROM n ORDER BY id":[]:{"limite": 3, "pagina": 3}
+print u["itens"]
+print u["proxima"]
+print Db.page:db:"SELECT id FROM n ORDER BY id":[]:{"limite": 3, "pagina": 9}
+// saída:
+// {"itens": [{"id": 4, "v": "item4"}, {"id": 5, "v": "item5"}, {"id": 6, "v": "item6"}], "pagina": 2, "limite": 3, "proxima": 3, "anterior": 1, "total": 7, "paginas": 3}
+// [{"id": 7}]
+// nil
+// {"itens": [], "pagina": 9, "limite": 3, "proxima": nil, "anterior": 8}

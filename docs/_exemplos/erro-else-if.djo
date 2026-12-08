@@ -1,0 +1,9 @@
+var n = 5
+if
+    cond[n > 3]
+    print "a"
+else if
+    cond[n > 1]
+    print "b"
+// saída:
+// erro (linha 5): 'if' precisa começar com cond[...]

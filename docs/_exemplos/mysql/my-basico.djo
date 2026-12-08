@@ -1,0 +1,20 @@
+var db = Db.open:"mysql://root:${DB_SENHA}@127.0.0.1:53306/teste"
+print Db.kind:db
+print db
+Db.exec:db:"DROP TABLE IF EXISTS posts"
+Db.exec:db:"CREATE TABLE posts (id INT AUTO_INCREMENT PRIMARY KEY, titulo VARCHAR(50), nota DECIMAL(4,1), ativo BOOLEAN, criado DATETIME DEFAULT '2025-01-31 14:05:00')"
+var r = Db.exec:db:"INSERT INTO posts (titulo, nota, ativo) VALUES (?, ?, ?)":["Olá", 4.5, true]
+print r
+Db.exec:db:"INSERT INTO posts (titulo) VALUES (?)":["Tchau"]
+print Db.query:db:"SELECT * FROM posts ORDER BY id"
+Db.begin:db
+Db.exec:db:"UPDATE posts SET titulo = ? WHERE id = 1":["Novo"]
+Db.rollback:db
+print (Db.one:db:"SELECT titulo FROM posts WHERE id = 1")["titulo"]
+Db.exec:db:"DROP TABLE posts"
+// saída:
+// mysql
+// <Db mysql 127.0.0.1:53306/teste>
+// {"changes": 1, "last_id": 1}
+// [{"id": 1, "titulo": "Olá", "nota": "4.5", "ativo": 1, "criado": 1738332300}, {"id": 2, "titulo": "Tchau", "nota": nil, "ativo": nil, "criado": 1738332300}]
+// Olá

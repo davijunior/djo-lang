@@ -1,0 +1,3 @@
+print Json.decode:5
+// saída:
+// erro (linha 1): Json.decode espera String, mas recebeu Int

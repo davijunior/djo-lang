@@ -1,0 +1,17 @@
+var notas = [7, 9, 5]
+var soma = 0
+for{
+    each[i, n in notas]
+    print (str:i) + ": " + (str:n)
+    soma = soma + n
+}
+print "soma: " + (str:soma)
+for{ each[i in range:0:3] print i }
+// saída:
+// 0: 7
+// 1: 9
+// 2: 5
+// soma: 21
+// 0
+// 1
+// 2
