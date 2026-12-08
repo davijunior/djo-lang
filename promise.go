@@ -346,6 +346,11 @@ func (in *Interp) evalValue(e Expr, env *Env) any {
 	if pe, ok := e.(*PromiseExpr); ok && !pe.Uniq {
 		return in.startPromise(pe, env)
 	}
+	if c, ok := e.(*Call); ok {
+		if pe, isAsync := in.asyncPromise(c); isAsync {
+			return in.startPromise(pe, env)
+		}
+	}
 	return in.eval(e, env)
 }
 
