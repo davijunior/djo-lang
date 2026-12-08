@@ -43,8 +43,12 @@ func (in *Interp) loadCore(root string) error {
 				in.declare(d.Name, d.Line, d, nil)
 			case *InterfaceDecl:
 				in.declare(d.Name, d.Line, nil, d)
+			case *ConstStmt:
+				if err := in.addConst(in.consts, d, in.funcs); err != nil {
+					return coreError(root, f, err)
+				}
 			default:
-				return coreError(root, f, &djoError{Line: lineOf(s), Msg: "o core só declara funções, structs e interfaces (f, struct e interface); código solto não é permitido"})
+				return coreError(root, f, &djoError{Line: lineOf(s), Msg: "o core só declara funções, structs, interfaces e constantes (f, struct, interface e const); código solto não é permitido"})
 			}
 		}
 	}
@@ -55,9 +59,9 @@ func coreError(root, file string, err error) error {
 	rel, _ := filepath.Rel(root, file)
 	if de, ok := err.(*djoError); ok {
 		if de.Line == 0 {
-			return &djoError{Line: 0, Msg: rel + ": " + de.Msg}
+			return &djoError{Line: 0, Code: de.Code, Msg: rel + ": " + de.Msg}
 		}
-		return &djoError{Line: de.Line, Msg: rel + ": " + de.Msg}
+		return &djoError{Line: de.Line, Code: de.Code, Msg: rel + ": " + de.Msg}
 	}
 	return &djoError{Line: 0, Msg: rel + ": " + err.Error()}
 }
@@ -65,6 +69,8 @@ func coreError(root, file string, err error) error {
 func lineOf(s Stmt) int {
 	switch n := s.(type) {
 	case *VarStmt:
+		return n.Line
+	case *ConstStmt:
 		return n.Line
 	case *AssignStmt:
 		return n.Line

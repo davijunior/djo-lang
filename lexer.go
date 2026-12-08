@@ -19,6 +19,7 @@ const (
 	// palavras-chave
 	KwF
 	KwVar
+	KwConst
 	KwPrint
 	KwParams
 	KwReturn
@@ -82,6 +83,7 @@ const (
 var keywords = map[string]Kind{
 	"f":         KwF,
 	"var":       KwVar,
+	"const":     KwConst,
 	"print":     KwPrint,
 	"params":    KwParams,
 	"return":    KwReturn,

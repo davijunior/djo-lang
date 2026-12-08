@@ -99,7 +99,7 @@ func (p *Parser) takeParam(b *block, what string, allowed bool) string {
 		return ""
 	}
 	switch e.Kind { // sozinho na linha, ou (em uma linha só, como nos templates) antes de uma instrução
-	case RBrace, EOF, TplText, TplEnd, KwReturn, KwPrint, KwVar, KwArr, KwMap, KwIf, KwWhile, KwUntil, KwFor, KwMatch, IDENT:
+	case RBrace, EOF, TplText, TplEnd, KwReturn, KwPrint, KwVar, KwConst, KwArr, KwMap, KwIf, KwWhile, KwUntil, KwFor, KwMatch, IDENT:
 	default:
 		if !e.First {
 			return ""

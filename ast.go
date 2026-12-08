@@ -185,6 +185,12 @@ type (
 		IsMap bool // 'map': o valor precisa ser um mapa
 		Line  int
 	}
+	// ConstStmt: const NOME = valor (valor fixo; não se reatribui nem se altera por dentro)
+	ConstStmt struct {
+		Name string
+		Init Expr
+		Line int
+	}
 	// AssignStmt: nome = v   ou   lista[i] = v (Target)
 	AssignStmt struct {
 		Name   string
