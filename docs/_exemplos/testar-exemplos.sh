@@ -24,7 +24,7 @@ ok=0; falha=0
   echo "data: $data"
   echo
 } > relatorio.txt
-rm -f ./*.db
+rm -f ./*.db ./*.db-shm ./*.db-wal
 for f in *.djo *.djo.html; do
   [ -e "$f" ] || continue
   case "$f" in _*) continue ;; esac   # pedaços reutilizáveis (include) não são exemplos
@@ -41,7 +41,7 @@ for f in *.djo *.djo.html; do
     diff <(echo "$esperado") <(echo "$obtido") | sed 's/^/    /' >> relatorio.txt
   fi
 done
-rm -f ./*.db   # bancos SQLite criados pelos exemplos
+rm -f ./*.db ./*.db-shm ./*.db-wal   # bancos SQLite criados pelos exemplos
 echo >> relatorio.txt; echo "$ok ok, $falha falharam" >> relatorio.txt
 cat relatorio.txt
 [ "$falha" -eq 0 ]
