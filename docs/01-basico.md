@@ -291,6 +291,8 @@ erro (linha 3): divisão por zero
 | `code` | Quando |
 |---|---|
 | `reserved_name` | palavra reservada (como `f`) usada de nome de variável |
+| `async_not_function` | `async:` sem o nome de uma função, ou com outra coisa no lugar do nome |
+| `async_unknown_function` | `async:nome` com um nome que não é função do projeto (nativa, de booster ou inexistente) |
 | `nested_call` | `:` a mais; chamada usada como argumento sem parênteses |
 | `namespace_as_value` | `Json` (um namespace) usado como valor, em geral por falta de parênteses |
 | `invalid_escape` | `"\r"` e outros escapes que não existem |
@@ -396,3 +398,20 @@ uniq promise{
 ### As palavras
 
 `promise`, `uniq`, `success`, `error` e `finally` **não são reservadas**: só valem na posição certa, como `val` e `case` do `match`. `var error = 1`, `r["error"]` (o campo que o `Http.get` devolve) e `{"success": true}` continuam funcionando.
+
+### `async`: começar uma função sem esperar
+
+`async:funcao:argumentos` é o atalho de `promise{ return funcao:argumentos }`: começa a função **agora** e devolve o resultado só quando você o usa.
+
+```
+var a = async:buscar_clientes:empresa
+var b = async:buscar_pedidos:empresa
+print len:a              // aqui espera o resultado de a (e o erro, se houve, sobe aqui)
+async:enviar_aviso:empresa   // sem var: roda e é esperado no fim da função
+```
+
+- **É um `promise`, com as mesmas regras:** a função recebe **cópias** das variáveis, não escreve nas de fora e o que ela devolve é o `return`. Hoje (v0.13.0) tudo roda **em sequência**: o `async` não deixa nada mais rápido ainda; escrever com ele já deixa o código pronto para a concorrência real.
+- **Nada fica solto:** um `async` não sobrevive à função que o criou. Se o erro não foi tratado, ele **sobe** no primeiro uso do valor ou no fim da função. Para tratar, use um `promise{ ... }error{ ... }`.
+- **Só funções do projeto** (do `core/` ou do arquivo; dentro de um booster, as dele). Função nativa (`len`) ou de booster, chamada de fora, dá `async_unknown_function`; sem o nome de uma função, `async_not_function`.
+- `async` não é palavra reservada: `var async = 1` e uma função sua chamada `async` continuam valendo. **No `djo-front` o `async:` tem outra semântica** (dispara e esquece, o erro vai para o console do navegador).
+

@@ -82,6 +82,7 @@ var url = "/posts/" + (slug:titulo)
 |---|---|
 | `promise{ ... }success{ [x] ... }error{ [e] ... }finally{ ... }` | tenta o bloco; `success` se deu certo, `error` se deu erro, `finally` sempre (menos nos limites fatais) |
 | `uniq promise{ ... }...` | o mesmo, esperando o resultado ali mesmo |
+| `async:funcao:args` | atalho de `promise{ return funcao:args }`: começa agora, o valor e o erro chegam no primeiro uso ou no fim da função |
 | `var p = promise{ ... }...` | o promise como valor: o `return` do `success` ou do `error` |
 | `return` dentro de um bloco do promise | termina aquele bloco com o valor (não sai da função) |
 | `reject:"mensagem"` ou `reject:"codigo":"mensagem":dados` | lança um erro; o código `"erro"` é reservado |

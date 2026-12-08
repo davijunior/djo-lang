@@ -387,6 +387,12 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 			in.runStmtPromise(pe, env)
 			break
 		}
+		if c, ok := n.X.(*Call); ok {
+			if pe, isAsync := in.asyncPromise(c); isAsync { // async:f:x como instrução: roda agora, entrega no fim da função
+				in.runStmtPromise(pe, env)
+				break
+			}
+		}
 		v := in.eval(n.X, env)
 		if c, ok := n.X.(*MethodCall); ok && c.Name == "open" { // Db.open solto: o jeito antigo (banco padrão)
 			if id, ok := c.X.(*Ident); ok && id.Name == "Db" {
@@ -571,6 +577,9 @@ func (in *Interp) eval(e Expr, env *Env) any {
 }
 
 func (in *Interp) call(n *Call, env *Env) any {
+	if pe, isAsync := in.asyncPromise(n); isAsync { // async:f:x dentro de outra expressão: espera já
+		return in.await(in.startPromise(pe, env))
+	}
 	if in.cur != nil { // dentro de um booster: só enxerga as próprias funções (o core não)
 		if fd, ok := in.cur.funcs[n.Name]; ok {
 			return in.invoke(fd, n.Name, n.Args, env, nil, n.Line)
