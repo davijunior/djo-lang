@@ -62,6 +62,32 @@ func init() {
 		"del": {2, func(in *Interp, env *Env, line int, a []any) any {
 			return mustMap(a[0], "del", line).del(mapKey(a[1], line))
 		}},
+		// drop:lista:posição ou drop:mapa:chave: tira o item no lugar e devolve o que saiu
+		"drop": {2, func(in *Interp, env *Env, line int, a []any) any {
+			switch x := a[0].(type) {
+			case *Array:
+				i, ok := a[1].(int64)
+				if !ok {
+					fail(line, "'drop' em lista espera a posição (Int), mas recebeu %s", typeName(a[1]))
+				}
+				if i < 0 || i >= int64(len(x.Items)) {
+					fail(line, "'drop': a posição %d não existe (a lista tem %d itens)", i, len(x.Items))
+				}
+				v := x.Items[i]
+				x.Items = append(x.Items[:i], x.Items[i+1:]...)
+				return v
+			case *Map:
+				k := mapKey(a[1], line)
+				v, ok := x.get(k)
+				if !ok {
+					return nil
+				}
+				x.del(k)
+				return v
+			}
+			fail(line, "'drop' espera uma lista ou um map, mas recebeu %s", typeName(a[0]))
+			return nil
+		}},
 		"range": {2, func(in *Interp, env *Env, line int, a []any) any {
 			from, ok1 := a[0].(int64)
 			to, ok2 := a[1].(int64)

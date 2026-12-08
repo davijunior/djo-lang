@@ -54,7 +54,7 @@ print `até {LIMITE} itens`
 ```
 
 - **O valor é fixo:** literais, contas, textos, listas e mapas de literais e outras constantes. **Chamada de função não vale** (`const T = Time.now:` dá `const_not_constant`): para um valor calculado use `var` ou uma função.
-- **Não se reatribui nem se altera por dentro:** `LIMITE = 1`, `LIMITE++`, `PAPEIS[0] = "x"`, `push:PAPEIS:"x"` e `del:` dão `const_assign`. Ler uma lista ou um mapa constante entrega uma **cópia**: o que uma função fizer com ela não muda a constante.
+- **Não se reatribui nem se altera por dentro:** `LIMITE = 1`, `LIMITE++`, `PAPEIS[0] = "x"`, `push:PAPEIS:"x"`, `del:` e `drop:` dão `const_assign`. Ler uma lista ou um mapa constante entrega uma **cópia**: o que uma função fizer com ela não muda a constante.
 - **Onde vale:** numa página ou num script, no bloco onde foi escrita (como um `var`); dentro de uma função, nela; no **`core/` do projeto**, em **todo o projeto**, sem `require` (a ordem dos arquivos não importa; `const A = B` e `const B = A` dão `const_cycle`); no `core/` ou no `main.djo` de um **booster**, **só no booster** (o projeto não a enxerga, e a do projeto não vale lá dentro).
 - **Nomes:** a mesma constante duas vezes, ou com o nome de uma função, é `const_duplicate`. Uma variável ou parâmetro com o nome de uma constante visível é `const_shadow`. Maiúsculas são a convenção, não obrigação.
 - `const` é palavra reservada: quem tinha uma variável chamada `const` precisa renomeá-la. No REPL (`djo` sem arquivo) dá para **redeclarar** uma constante.

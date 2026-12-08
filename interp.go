@@ -617,7 +617,7 @@ func (in *Interp) eval(e Expr, env *Env) any {
 }
 
 func (in *Interp) call(n *Call, env *Env) any {
-	if (n.Name == "push" || n.Name == "del") && len(n.Args) > 0 {
+	if (n.Name == "push" || n.Name == "del" || n.Name == "drop") && len(n.Args) > 0 {
 		if id, ok := n.Args[0].(*Ident); ok && in.isConstName(id.Name, env) {
 			if _, own := in.funcs[n.Name]; !own { // função do usuário com o mesmo nome tem prioridade
 				failc(n.Line, codeConstAssign, "'%s' é uma constante e não pode ser alterada (%s)", id.Name, n.Name)
