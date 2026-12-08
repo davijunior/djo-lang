@@ -627,6 +627,7 @@ func (o *jobOut) Write(p []byte) (int, error) {
 func jobInvoke(in *Interp, name, argsJSON string) (err error, giveUp string, gaveUp bool) {
 	defer in.closeTx()
 	defer in.closeSerials()
+	defer in.reapConc()
 	defer func() {
 		if r := recover(); r != nil {
 			switch x := r.(type) {

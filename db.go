@@ -82,10 +82,19 @@ type dbHandle struct {
 	label  string // para print: sem usuário nem senha
 	owner  *Interp
 	closed bool
+	forked bool   // cópia de um clone (async): não fecha o banco do pai
 	secret string // endereço completo (com a senha), só para tirar a senha de mensagens; nunca é mostrado
 }
 
 func (h *dbHandle) String() string { return "<Db " + h.label + ">" }
+
+// forkHandle: o handle que um promise concorrente usa no lugar de h. Mesma conexão, mas sem a
+// transação do pai; fechá-lo não fecha o banco (quem abriu é que fecha).
+func forkHandle(h *dbHandle, owner *Interp) *dbHandle {
+	return &dbHandle{db: h.db, kind: h.kind, label: h.label, owner: owner, closed: h.closed, secret: h.secret, forked: true}
+}
+
+func forkTxOpen(h *dbHandle) bool { return h.tx != nil }
 
 // dbLabel: o que o print de um handle mostra. Nunca o usuário, a senha nem a query da URL.
 func dbLabel(kind, name string) string {

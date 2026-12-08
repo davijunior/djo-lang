@@ -1,9 +1,14 @@
 package main
 
+import "sync"
+
 // const: constantes. O valor é fixo (literais, contas e outras constantes), é avaliado na primeira
 // leitura (então a ordem dos arquivos do core/ não importa) e não se reatribui nem se altera por dentro.
 // No core/ do projeto vale em todo o projeto; no booster, só nele; numa página, num script ou numa
 // função, vale no bloco, como um var.
+
+// constMu serializa a avaliação preguiçosa das constantes quando há promises simultâneos.
+var constMu sync.Mutex
 
 // constEntry guarda uma constante do core/ (do projeto ou de um booster) até ser lida pela primeira vez.
 type constEntry struct {
@@ -92,6 +97,14 @@ func (in *Interp) lookupConst(name string) (any, bool) {
 	e, ok := in.constTable()[name]
 	if !ok {
 		return nil, false
+	}
+	if in.conc != nil { // promises simultâneos dividem a tabela: uma avaliação por vez
+		if in.constDepth == 0 {
+			constMu.Lock()
+			defer constMu.Unlock()
+		}
+		in.constDepth++
+		defer func() { in.constDepth-- }()
 	}
 	switch e.state {
 	case 2:
