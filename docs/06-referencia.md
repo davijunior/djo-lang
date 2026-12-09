@@ -374,6 +374,14 @@ enxerga. O que o `ask.djo` declara vence o padrão; tipos nunca têm padrão (de
 
 No código: `nome.função:argumento`, por exemplo `markdown.render:texto`. Um booster só enxerga o próprio código, e o projeto só alcança as `f` do `main.djo` dele. Veja [Boosters](12-boosters.md).
 
+## Conferir o projeto (`djo check`)
+
+```
+djo check [--json] [pasta]
+```
+
+Lê o projeto inteiro **sem executar nada** e sai com `1` se achar erro. Confere o que o `djo build` confere (sintaxe de páginas, templates, `core/`, `spec/` e boosters; nomes repetidos de struct, interface, enum e variante; `const` e `enum` usados como nome de variável; rotas, `ask.djo` e `agenda.djo`) e mais o **jeito antigo do `Db`** (`db_open_global`, `db_global_call`), que sai na v0.13. Cada achado traz arquivo, linha e `code`; `--json` devolve a lista para ferramentas. Fica de fora o que o `.djoignore` lista, `dist/`, `_saida/`, `node_modules/` e os arquivos ocultos.
+
 ## Testes (`djo spec`)
 
 ```
