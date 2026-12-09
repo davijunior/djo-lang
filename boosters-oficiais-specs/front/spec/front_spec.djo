@@ -304,3 +304,15 @@ f it_script_mount_traz_o_router_das_rotas_do_html
 
 f it_script_state_touch_chega_nos_computed
     expect.include:(js:"state a = []\nState.get:\"a\"\n"):"if (s.f.has(k)) s.f.add(ck);"
+
+// --- componentes ---
+
+f it_script_mount_traz_os_componentes
+    var fonte = "Dom.mount:\"#app\"\n"
+    expect.include:(js:fonte):"template[data-component]"
+    expect.include:(js:fonte):"const doComp ="
+    expect.include:(js:fonte):"data-prop-"
+    expect.include:(js:fonte):"querySelectorAll('slot')"
+
+f it_script_mount_templates_aninhados_guardam_os_nos_depois_do_walk
+    expect.include:(js:"Dom.mount:\"#app\"\n"):"return { nodes: [...frag.childNodes], ctx: sub, vars };"

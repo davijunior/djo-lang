@@ -238,6 +238,33 @@ O que **não** é checado: o tipo dos campos e dos parâmetros (`p.titulo = 10` 
 
 Dados salvos com `State.persist` voltam como mapas simples. Para recuperar as instâncias (e os métodos), passe a struct: `State.persist:"tarefas":"store":Tarefa`. Structs incluídas dentro de outra não são reconstruídas nesse caminho.
 
+### Componentes
+
+Um componente é um `<template data-component="nome-com-hifen">`. O nome precisa ter hífen, como nos custom elements, e é usado como uma tag. As props chegam por `data-prop-NOME="expressão"` e `<slot>` recebe o que foi escrito dentro da tag.
+
+```html
+<template data-component="tarefa-item">
+  <li data-class="feita: tarefa.feita">
+    <input type="checkbox" data-checked="tarefa.feita" data-on-change="marcar(tarefa.id)">
+    {{tarefa.titulo}}
+  </li>
+</template>
+
+<template data-component="aviso-caixa"><p class="aviso"><slot></slot></p></template>
+
+<template data-for="t in tarefas" data-key="t.id">
+  <tarefa-item data-prop-tarefa="t"></tarefa-item>
+</template>
+<aviso-caixa>Nada por aqui, {{nome}}.</aviso-caixa>
+```
+
+- Quando o valor de uma prop muda, o componente se atualiza sozinho (as expressões dele são reavaliadas).
+- Dentro do componente valem as props e os states globais, mas **não** as variáveis do `data-for` de quem o usa (passe-as como prop). Os handlers (`data-on-*`) vêm do mesmo mapa do `Dom.mount`.
+- O conteúdo do `<slot>` enxerga o escopo de quem usa o componente.
+- A tag fica na página com `display: contents`, então o elemento de dentro (`<li>`, `<p>`) é que aparece. Para estilizar, use o elemento de dentro ou a própria tag.
+- O componente pode ser usado dentro de `data-for`, `data-if` e `data-route`, e até dentro dele mesmo (árvores).
+- Ainda não há slots com nome, eventos próprios (`emit`) nem props que não sejam `data-prop-*`.
+
 ### Rotas: `Router`
 
 Roteador por hash (`index.html#/user/7?aba=x`): não precisa de nada no servidor, e os links são `<a href="#/user/7">` comuns.
