@@ -279,3 +279,25 @@ f it_script_struct_erros
 
 f it_script_struct_persist_com_classe
     expect.include:(js:"struct T{\n    id[Int]\n}\nState.persist:\"ts\":\"store\":T\n"):"djo_State_persist(\"ts\", \"store\", T);"
+
+// --- Router ---
+
+f it_script_router_registra_e_inicia
+    var fonte = "f ver\n    params[p]\n    print p[\"id\"]\n\nf sumiu\n    params[c]\n    print c\n\nf barra\n    params[c, p]\n    return true\n\nRouter.add:\"/user/:id\":ver\nRouter.notfound:sumiu\nRouter.guard:barra\nRouter.start:\nRouter.go:\"/x\"\nRouter.back:\n"
+    expect.include:(js:fonte):"djo_Router_add(\"/user/:id\", ver);"
+    expect.include:(js:fonte):"djo_Router_notfound(sumiu);"
+    expect.include:(js:fonte):"djo_Router_guard(barra);"
+    expect.include:(js:fonte):"djo_Router_start();"
+    expect.include:(js:fonte):"djo_Router_go(\"/x\");"
+    expect.include:(js:fonte):"const djo_Router__match ="
+    expect.include:(js:fonte):"const djo_State_set ="
+
+f it_script_router_leitura_e_inexistente
+    var fonte = "print Router.path:\nprint Router.params:\nprint Router.query:\n"
+    expect.include:(js:fonte):"djo_Router_path()"
+    expect.include:(js:fonte):"djo_Router_params()"
+    expect.include:(js:fonte):"djo_Router_query()"
+    expect.include:(js:"Router.girar:\n"):"não existe no .djo.script"
+
+f it_script_mount_traz_o_router_das_rotas_do_html
+    expect.include:(js:"Dom.mount:\"#app\"\n"):"const djo_Router__reg ="

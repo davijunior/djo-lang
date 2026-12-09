@@ -238,6 +238,52 @@ O que **não** é checado: o tipo dos campos e dos parâmetros (`p.titulo = 10` 
 
 Dados salvos com `State.persist` voltam como mapas simples. Para recuperar as instâncias (e os métodos), passe a struct: `State.persist:"tarefas":"store":Tarefa`. Structs incluídas dentro de outra não são reconstruídas nesse caminho.
 
+### Rotas: `Router`
+
+Roteador por hash (`index.html#/user/7?aba=x`): não precisa de nada no servidor, e os links são `<a href="#/user/7">` comuns.
+
+```djo
+f ver_usuario
+    params[p]
+    print `usuario {p["id"]}`
+
+f entrar
+    params[caminho, p]
+    if{
+        cond[caminho == "/admin" and logado == false]
+        return "/login"
+    }
+    return true
+
+Router.add:"/user/:id":ver_usuario
+Router.add:"/":nil
+Router.add:"/login":nil
+Router.add:"/admin":nil
+Router.notfound:sumiu
+Router.guard:entrar
+Dom.mount:"#app"
+Router.start:
+```
+
+| Chamada | O que faz |
+|---|---|
+| `Router.add:padrão:f` | registra a rota; `f` recebe o map dos parâmetros (ou `nil`). `:id` captura um trecho, `*` o resto. A primeira que casar vale. |
+| `Router.notfound:f` | roda quando nenhuma rota casa; recebe o caminho |
+| `Router.guard:f` | `f(caminho, params)` roda antes de cada navegação: `true` deixa passar, `false` cancela e volta, um texto (`"/login"`) redireciona. Pode esperar (async) |
+| `Router.start:` | começa a ouvir a URL e resolve a atual. Chame **depois** do `Dom.mount` |
+| `Router.go:"/user/7"`, `Router.back:` | navegam |
+| `Router.path:`, `Router.params:`, `Router.query:` | leem a rota atual |
+
+No HTML, a rota vira um state reativo: `$path`, `$route` (o padrão que casou, ou `*`), `$params` e `$query`. Dá para usar direto nas expressões e nas rotas declarativas:
+
+```html
+<a href="#/" data-class="ativo: $path == '/'">Início</a>
+<template data-route="/user/:id"><h1>Usuário {{$params.id}} (aba {{$query.aba}})</h1></template>
+<template data-route="*"><p>Não achei {{$path}}</p></template>
+```
+
+`<template data-route="/padrão">` registra a rota sozinho e mostra o conteúdo só quando ela casa; `data-route="*"` é o "não encontrado". Ainda não existe o modo sem `#` (history), que pede um fallback no servidor.
+
 ### Estilo direto em um `Element`
 
 Um parâmetro `params[e[Element]]` (ou uma variável vinda de `Dom.get:`/`Dom.create:`) aceita propriedades de CSS como chamada:
