@@ -40,6 +40,8 @@ Db.commit:db
 
 O jeito antigo está **obsoleto** e será removido na v0.13. Para provar que um projeto não usa mais, rode com `-db-strict` (`djo serve -db-strict`, `djo spec -db-strict` ou `DJO_DB_STRICT=1`): `Db.query:sql` sem o banco e `Db.open:` solto viram o erro `db_global_removed`. **Só vale em `serve` e `spec`**: num script (`djo arquivo.djo`) nem a flag nem a variável têm efeito, então teste o projeto pelos specs.
 
+Para achar os usos **sem executar nada** (páginas, templates, `core/`, boosters e `spec/`), rode `djo check`: ele acusa `db_open_global` (`Db.open:` solto) e `db_global_call` (`Db.query:"SELECT..."` com o SQL no lugar do banco, ou `Db.begin:`/`Db.commit:`/`Db.rollback:` sem argumento), com arquivo e linha. Só vê o que está escrito no código: um primeiro argumento que é uma variável com SQL (`Db.query:sql`) não dá para saber sem executar; para esses, use os specs com `-db-strict`.
+
 ## Funções
 
 | Chamada                        | Devolve |

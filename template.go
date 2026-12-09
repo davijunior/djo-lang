@@ -14,7 +14,17 @@ import (
 //	{# nota #}   comentário
 //
 // Uma linha que termina em '%}' ou '#}' não deixa linha em branco na saída.
+// ParseTemplate compila um template (.djo.html).
 func ParseTemplate(src string) ([]Stmt, error) {
+	toks, err := lexTemplate(src)
+	if err != nil {
+		return nil, err
+	}
+	return runParser(&Parser{toks: toks, tpl: true})
+}
+
+// lexTemplate separa o template em tokens (texto, {{ }}, {% %}); o djo check também lê estes tokens.
+func lexTemplate(src string) ([]Token, error) {
 	var toks []Token
 	line := 1
 	textStart, i := 0, 0
@@ -96,7 +106,7 @@ func ParseTemplate(src string) ([]Stmt, error) {
 	}
 	emitText(src[textStart:], line)
 	toks = append(toks, Token{Kind: EOF, Line: line, First: true})
-	return runParser(&Parser{toks: toks, tpl: true})
+	return toks, nil
 }
 
 // lexPiece tokeniza um pedaço de código mantendo os números de linha do arquivo.
