@@ -128,19 +128,19 @@ func (l *limiter) reset() {
 
 func limitArgs(a []any, line int, fn string) (key string, n, win int64) {
 	if len(a) < 3 {
-		failc(line, "limit_args", "%s espera (chave, quantas, janela_em_segundos)", fn)
+		failc(line, codeLimitArgs, "%s espera (chave, quantas, janela_em_segundos)", fn)
 	}
 	key, ok := a[0].(string)
 	if !ok || key == "" || len(key) > limitMaxKeyLen {
-		failc(line, "limit_args", "%s: a chave é um texto de 1 a %d bytes", fn, limitMaxKeyLen)
+		failc(line, codeLimitArgs, "%s: a chave é um texto de 1 a %d bytes", fn, limitMaxKeyLen)
 	}
 	n, ok1 := a[1].(int64)
 	win, ok2 := a[2].(int64)
 	if !ok1 || n < 1 || n > limitMaxN {
-		failc(line, "limit_args", "%s: 'quantas' vai de 1 a %d", fn, limitMaxN)
+		failc(line, codeLimitArgs, "%s: 'quantas' vai de 1 a %d", fn, limitMaxN)
 	}
 	if !ok2 || win < 1 || win > limitMaxWindow {
-		failc(line, "limit_args", "%s: a janela vai de 1 a %d segundos", fn, limitMaxWindow)
+		failc(line, codeLimitArgs, "%s: a janela vai de 1 a %d segundos", fn, limitMaxWindow)
 	}
 	return
 }

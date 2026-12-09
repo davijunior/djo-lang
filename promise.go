@@ -204,7 +204,7 @@ func errMap(e *djoError) *Map {
 	m.set("line", int64(e.Line))
 	code := e.Code
 	if code == "" {
-		code = "erro"
+		code = codeGeneric
 	}
 	m.set("code", code)
 	m.set("data", e.Data)
@@ -498,7 +498,7 @@ func init() {
 					}
 				}
 				if v, ok := x.get("code"); ok {
-					if s, ok := v.(string); ok && s != "erro" {
+					if s, ok := v.(string); ok && s != codeGeneric {
 						e.Code = s
 					}
 				}
@@ -518,7 +518,7 @@ func init() {
 			if !ok1 || !ok2 {
 				fail(line, "reject: o código e a mensagem são texto: reject:\"codigo\":\"mensagem\":dados")
 			}
-			if code == "" || code == "erro" {
+			if code == "" || code == codeGeneric {
 				fail(line, "reject: o código %q é reservado aos erros da própria linguagem; escolha outro", code)
 			}
 			e := &djoError{Line: line, Msg: msg, Code: code}

@@ -72,7 +72,7 @@ func (e *codedErr) Error() string { return e.msg }
 func cryptoStr(a []any, line int, fn string) string {
 	s, ok := a[0].(string)
 	if !ok {
-		failc(line, "crypto_input_invalid", "%s espera um texto, mas recebeu %s", fn, typeName(a[0]))
+		failc(line, codeCryptoInput, "%s espera um texto, mas recebeu %s", fn, typeName(a[0]))
 	}
 	return s
 }
@@ -82,19 +82,19 @@ func cryptoFail(line int, fn string, err error) {
 	if ce, ok := err.(*codedErr); ok {
 		failc(line, ce.code, "%s: %v", fn, err)
 	}
-	failc(line, "crypto_input_invalid", "%s: %v", fn, err)
+	failc(line, codeCryptoInput, "%s: %v", fn, err)
 }
 
 // cryptoKeys devolve a chave atual e as antigas. Erro (sem mostrar valores) se faltar ou estiver malformada.
 func (in *Interp) cryptoKeys() (cur *cryptoKey, old []*cryptoKey, err error) {
 	if v := os.Getenv(cryptoKeyVar); strings.TrimSpace(v) != "" {
 		if cur, err = cryptoKeyFrom(v); err != nil {
-			return nil, nil, &codedErr{"crypto_key_invalid", fmt.Sprintf("%s está malformada: %v (gere uma com: djo crypto newkey)", cryptoKeyVar, err)}
+			return nil, nil, &codedErr{codeCryptoKeyBad, fmt.Sprintf("%s está malformada: %v (gere uma com: djo crypto newkey)", cryptoKeyVar, err)}
 		}
 	} else if in != nil && in.spec != nil {
 		cur = ephemeralKey()
 	} else {
-		return nil, nil, &codedErr{"crypto_key_missing", fmt.Sprintf("defina %s no ambiente do servidor (32 bytes em hexadecimal; gere uma com: djo crypto newkey)", cryptoKeyVar)}
+		return nil, nil, &codedErr{codeCryptoKeyMiss, fmt.Sprintf("defina %s no ambiente do servidor (32 bytes em hexadecimal; gere uma com: djo crypto newkey)", cryptoKeyVar)}
 	}
 	for _, s := range strings.Split(os.Getenv(cryptoOldVar), ",") {
 		if strings.TrimSpace(s) == "" {
@@ -102,7 +102,7 @@ func (in *Interp) cryptoKeys() (cur *cryptoKey, old []*cryptoKey, err error) {
 		}
 		k, e := cryptoKeyFrom(s)
 		if e != nil {
-			return nil, nil, &codedErr{"crypto_key_invalid", fmt.Sprintf("%s tem uma chave malformada: %v", cryptoOldVar, e)}
+			return nil, nil, &codedErr{codeCryptoKeyBad, fmt.Sprintf("%s tem uma chave malformada: %v", cryptoOldVar, e)}
 		}
 		old = append(old, k)
 	}
@@ -166,18 +166,18 @@ func init() {
 		}
 		c, ok := a[1].(string)
 		if !ok {
-			failc(line, "crypto_input_invalid", "%s: o contexto é um texto, como \"empresa:42\"", fn)
+			failc(line, codeCryptoInput, "%s: o contexto é um texto, como \"empresa:42\"", fn)
 		}
 		return c
 	}
 	ns["seal"] = builtin{-1, func(in *Interp, env *Env, line int, a []any) any {
 		if len(a) < 1 || len(a) > 2 {
-			failc(line, "crypto_input_invalid", "Crypto.seal espera (texto) ou (texto, contexto)")
+			failc(line, codeCryptoInput, "Crypto.seal espera (texto) ou (texto, contexto)")
 		}
 		text := cryptoStr(a, line, "Crypto.seal")
 		ctx := ctxArg(a, line, "Crypto.seal")
 		if len(text) > cryptoMaxText {
-			failc(line, "crypto_input_invalid", "Crypto.seal: o texto passa de %d KB", cryptoMaxText>>10)
+			failc(line, codeCryptoInput, "Crypto.seal: o texto passa de %d KB", cryptoMaxText>>10)
 		}
 		cur, _, err := in.cryptoKeys()
 		if err != nil {
@@ -185,19 +185,19 @@ func init() {
 		}
 		out, err := cryptoSeal(cur, text, ctx)
 		if err != nil {
-			failc(line, "crypto_seal_failed", "Crypto.seal: não consegui cifrar")
+			failc(line, codeCryptoSeal, "Crypto.seal: não consegui cifrar")
 		}
 		return out
 	}}
 	ns["open"] = builtin{-1, func(in *Interp, env *Env, line int, a []any) any {
 		if len(a) < 1 || len(a) > 2 {
-			failc(line, "crypto_input_invalid", "Crypto.open espera (cifrado) ou (cifrado, contexto)")
+			failc(line, codeCryptoInput, "Crypto.open espera (cifrado) ou (cifrado, contexto)")
 		}
 		sealed := cryptoStr(a, line, "Crypto.open")
 		ctx := ctxArg(a, line, "Crypto.open")
 		parts := strings.SplitN(sealed, ".", 3)
 		if len(parts) != 3 || parts[0] != cryptoFormatTag {
-			failc(line, "crypto_input_invalid", "Crypto.open: formato não reconhecido")
+			failc(line, codeCryptoInput, "Crypto.open: formato não reconhecido")
 		}
 		cur, old, err := in.cryptoKeys()
 		if err != nil {
@@ -208,10 +208,10 @@ func init() {
 				if plain, ok := cryptoOpen(k, parts[2], ctx); ok {
 					return plain
 				}
-				failc(line, "crypto_open_failed", "Crypto.open: não consegui abrir (chave errada, contexto diferente ou texto alterado)")
+				failc(line, codeCryptoOpen, "Crypto.open: não consegui abrir (chave errada, contexto diferente ou texto alterado)")
 			}
 		}
-		failc(line, "crypto_key_unknown", "Crypto.open: não achei a chave deste texto (a chave foi trocada? veja %s)", cryptoOldVar)
+		failc(line, codeCryptoKeyUnk, "Crypto.open: não achei a chave deste texto (a chave foi trocada? veja %s)", cryptoOldVar)
 		return nil
 	}}
 }

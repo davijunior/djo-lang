@@ -391,7 +391,7 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) 
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	status, msg := http.StatusInternalServerError, "500 erro interno"
-	if meta.errCode == "lock_busy" { // trava ocupada: é pressão, não defeito; o cliente pode tentar de novo
+	if meta.errCode == codeLockBusy { // trava ocupada: é pressão, não defeito; o cliente pode tentar de novo
 		status, msg = http.StatusServiceUnavailable, "503 ocupado, tente de novo"
 		w.Header().Set("Retry-After", strconv.Itoa(lockRetryAfter(err)))
 	}

@@ -143,7 +143,7 @@ func lockRelease(h *lockHold) {
 func (in *Interp) lockCheck() {
 	for _, h := range in.locks {
 		if h.revoked.Load() {
-			panic(&djoError{Code: "lock_revoked", Fatal: true,
+			panic(&djoError{Code: codeLockRevoked, Fatal: true,
 				Msg: fmt.Sprintf("a trava %q passou do prazo e foi cedida a outra execução; esta execução foi interrompida (o que ela já gravou não é desfeito)", h.key)})
 		}
 	}
@@ -170,17 +170,17 @@ func (in *Interp) lockLease() time.Duration {
 
 func (in *Interp) execLock(n *LockStmt, env *Env) (any, bool) {
 	if in.txOpen() {
-		failc(n.Line, "lock_in_transaction", "lock: pegue a trava ANTES de Db.begin (esperar por uma trava com a transação aberta prende o banco para quem já tem a trava)")
+		failc(n.Line, codeLockInTx, "lock: pegue a trava ANTES de Db.begin (esperar por uma trava com a transação aberta prende o banco para quem já tem a trava)")
 	}
 	kv := in.eval(n.Key, env)
 	key, ok := kv.(string)
 	if !ok || key == "" || len(key) > lockMaxKeyLen {
-		failc(n.Line, "lock_args", "lock: key[...] é um texto de 1 a %d bytes (não ponha segredo na chave: ela aparece no Job.status e no log)", lockMaxKeyLen)
+		failc(n.Line, codeLockArgs, "lock: key[...] é um texto de 1 a %d bytes (não ponha segredo na chave: ela aparece no Job.status e no log)", lockMaxKeyLen)
 	}
 	wait := in.lockWait(n, env)
 	for _, h := range in.locks {
 		if h.key == key {
-			failc(n.Line, "lock_reentrant", "lock: esta execução já segura a trava %q (pegar de novo travaria para sempre)", key)
+			failc(n.Line, codeLockReentrant, "lock: esta execução já segura a trava %q (pegar de novo travaria para sempre)", key)
 		}
 	}
 	started := time.Now()
@@ -192,7 +192,7 @@ func (in *Interp) execLock(n *LockStmt, env *Env) (any, bool) {
 		d := newMap()
 		d.set("key", key)
 		d.set("wait_s", int64(wait/time.Second))
-		panic(&djoError{Line: n.Line, Code: "lock_busy", Data: d,
+		panic(&djoError{Line: n.Line, Code: codeLockBusy, Data: d,
 			Msg: fmt.Sprintf("a trava %q está ocupada (esperou %s)", key, fmtDur(wait))})
 	}
 	in.locks = append(in.locks, h)
@@ -225,26 +225,26 @@ func (in *Interp) lockWait(n *LockStmt, env *Env) time.Duration {
 	case string:
 		var ok bool
 		if d, ok = parseJobDur(x); !ok {
-			failc(n.Line, "lock_args", "lock: wait[...] é um número de segundos ou um texto como \"2s\" ou \"1m\", mas recebeu %q", x)
+			failc(n.Line, codeLockArgs, "lock: wait[...] é um número de segundos ou um texto como \"2s\" ou \"1m\", mas recebeu %q", x)
 		}
 	default:
-		failc(n.Line, "lock_args", "lock: wait[...] é um número de segundos ou um texto como \"2s\" ou \"1m\", mas recebeu %s", typeName(v))
+		failc(n.Line, codeLockArgs, "lock: wait[...] é um número de segundos ou um texto como \"2s\" ou \"1m\", mas recebeu %s", typeName(v))
 	}
 	if d < 0 {
-		failc(n.Line, "lock_args", "lock: wait[...] não pode ser negativo")
+		failc(n.Line, codeLockArgs, "lock: wait[...] não pode ser negativo")
 	}
 	switch {
 	case in.sleepMax > 0: // job: a espera sai da mesma cota do Time.sleep (o timeout do job)
 		if left := in.sleepMax - in.slept; d.Milliseconds() > left {
-			failc(n.Line, "lock_args", "lock: wait de %s passa do que o job ainda pode esperar (%d s, o timeout dele)", fmtDur(d), left/1000)
+			failc(n.Line, codeLockArgs, "lock: wait de %s passa do que o job ainda pode esperar (%d s, o timeout dele)", fmtDur(d), left/1000)
 		}
 	case in.served: // página: 2 s no total, junto com o Time.sleep
 		if left := int64(2000) - in.slept; d.Milliseconds() > left {
-			failc(n.Line, "lock_args", "lock: numa página a espera máxima é 2 segundos no total (junto com Time.sleep); wait de %s não cabe", fmtDur(d))
+			failc(n.Line, codeLockArgs, "lock: numa página a espera máxima é 2 segundos no total (junto com Time.sleep); wait de %s não cabe", fmtDur(d))
 		}
 	default:
 		if d > lockWaitScript {
-			failc(n.Line, "lock_args", "lock: wait vai até %s", fmtDur(lockWaitScript))
+			failc(n.Line, codeLockArgs, "lock: wait vai até %s", fmtDur(lockWaitScript))
 		}
 	}
 	return d
