@@ -570,7 +570,7 @@ func (e *jobEngine) runOne(j *jobRow) {
 		return
 	}
 	var de *djoError
-	if errors.As(err, &de) && de.Code == "lock_busy" && !giveUp {
+	if errors.As(err, &de) && de.Code == codeLockBusy && !giveUp {
 		key := ""
 		if m, ok := de.Data.(*Map); ok {
 			if v, ok := m.get("key"); ok {

@@ -15,14 +15,14 @@ func init() {
 	ns["enforce"] = builtin{-1, func(in *Interp, env *Env, line int, a []any) any {
 		in.needWeb(line, "Limit.enforce")
 		if len(a) < 3 || len(a) > 4 {
-			failc(line, "limit_args", "Limit.enforce espera (chave, quantas, janela) e, se quiser, um mapa {\"body\": ..., \"headers\": {...}}")
+			failc(line, codeLimitArgs, "Limit.enforce espera (chave, quantas, janela) e, se quiser, um mapa {\"body\": ..., \"headers\": {...}}")
 		}
 		key, n, win := limitArgs(a[:3], line, "Limit.enforce")
 		var opt *Map
 		if len(a) == 4 {
 			var ok bool
 			if opt, ok = a[3].(*Map); !ok {
-				failc(line, "limit_args", "Limit.enforce: o 4º argumento é um mapa com body e/ou headers")
+				failc(line, codeLimitArgs, "Limit.enforce: o 4º argumento é um mapa com body e/ou headers")
 			}
 		}
 		r := in.limiterFor().take(key, n, win)
@@ -42,13 +42,13 @@ func init() {
 			if h, ok := opt.get("headers"); ok {
 				hm, isMap := h.(*Map)
 				if !isMap {
-					failc(line, "limit_args", "Limit.enforce: headers é um mapa de textos")
+					failc(line, codeLimitArgs, "Limit.enforce: headers é um mapa de textos")
 				}
 				for i, k := range hm.Keys {
 					ks, ok1 := k.(string)
 					vs, ok2 := hm.Vals[i].(string)
 					if !ok1 || !ok2 {
-						failc(line, "limit_args", "Limit.enforce: headers é um mapa de textos")
+						failc(line, codeLimitArgs, "Limit.enforce: headers é um mapa de textos")
 					}
 					noCRLF(line, "Limit.enforce", ks)
 					noCRLF(line, "Limit.enforce", vs)

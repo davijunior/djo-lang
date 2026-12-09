@@ -90,7 +90,7 @@ var url = "/posts/" + (slug:titulo)
 | `reject:"mensagem"` ou `reject:"codigo":"mensagem":dados` | lança um erro; o código `"erro"` é reservado |
 | `reject:e` | relança o erro que o `error{ [e] }` recebeu |
 
-O erro do `error{ [e] }` é um mapa com `msg`, `line`, `code`, `data` e `file`. Passam direto, sem o `error` nem o `finally`: o limite de passos, o de tempo, o de chamadas `Http` por página ou job e a recursão sem fim. Passam pelo `finally`: `Job.give_up`, `redirect`, `Spec.fail` e `Spec.skip`. Tudo isso, com exemplos, em [Erros e promises](01-basico.md#erros-e-promises).
+O erro do `error{ [e] }` é um mapa com `msg`, `line`, `code`, `data` e `file`. A lista oficial dos `code` estáveis (que nunca mudam de nome nem somem) está em [Erros e promises](01-basico.md#erros-e-promises). Passam direto, sem o `error` nem o `finally`: o limite de passos, o de tempo, o de chamadas `Http` por página ou job e a recursão sem fim. Passam pelo `finally`: `Job.give_up`, `redirect`, `Spec.fail` e `Spec.skip`. Tudo isso, com exemplos, em [Erros e promises](01-basico.md#erros-e-promises).
 
 ## Json
 

@@ -43,6 +43,18 @@ const (
 	codeTypeDup        = "type_duplicate"
 	codeAsyncNotFunc   = "async_not_function"
 	codeAsyncUnknown   = "async_unknown_function"
+	codeLimitArgs      = "limit_args"
+	codeLockArgs       = "lock_args"
+	codeLockBusy       = "lock_busy"
+	codeLockRevoked    = "lock_revoked"
+	codeLockReentrant  = "lock_reentrant"
+	codeLockInTx       = "lock_in_transaction"
+	codeCryptoInput    = "crypto_input_invalid"
+	codeCryptoSeal     = "crypto_seal_failed"
+	codeCryptoOpen     = "crypto_open_failed"
+	codeCryptoKeyUnk   = "crypto_key_unknown"
+	codeCryptoKeyBad   = "crypto_key_invalid"
+	codeCryptoKeyMiss  = "crypto_key_missing"
 )
 
 // editDistance: distância de edição com troca de letras vizinhas (nmoe -> nome vale 1).

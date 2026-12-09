@@ -304,35 +304,93 @@ erro (linha 3): divisão por zero
   chamada na linha 1 do arquivo que rodou
 ```
 
-**Códigos estáveis.** O texto de uma mensagem pode melhorar entre versões; o `code` é o contrato (confira o `code`, não o texto):
+**Códigos estáveis.** O texto de uma mensagem pode melhorar entre versões; o `code` é o contrato (confira o `code`, não o texto). A partir da v0.13:
+
+- um código existente **nunca muda de nome nem some**; só se acrescentam códigos novos (um teste do projeto confere isso a cada versão);
+- um erro da linguagem que ainda não tem código próprio chega com `code` igual a `"erro"` (por isso `reject:` não aceita esse código: ele é da linguagem). Os códigos que você escolhe no `reject:` são seus;
+- o `code` aparece em `err["code"]` (`promise`), em `Spec.try`, no `Job.status` e na saída `--json` do [`djo check`](06-referencia.md#conferir-o-projeto-djo-check).
+
+**Linguagem**
 
 | `code` | Quando |
 |---|---|
 | `reserved_name` | palavra reservada (como `f`) usada de nome de variável |
-| `const_assign` | reatribuir ou alterar por dentro uma `const` |
-| `const_not_constant` | `const` com chamada de função ou outro valor que não é fixo |
-| `const_duplicate` | `const` repetida, ou com o nome de uma função, ou `var` com o nome de uma `const` do mesmo bloco |
-| `const_shadow` | variável ou parâmetro com o nome de uma `const` visível |
-| `const_cycle` | `const` que depende de si mesma |
-| `async_not_function` | `async:` sem o nome de uma função, ou com outra coisa no lugar do nome |
-| `async_unknown_function` | `async:nome` com um nome que não é função do projeto (nativa, de booster ou inexistente) |
-| `type_duplicate` | duas structs, interfaces, enums ou variantes com o mesmo nome |
 | `nested_call` | `:` a mais; chamada usada como argumento sem parênteses |
-| `namespace_as_value` | `Json` (um namespace) usado como valor, em geral por falta de parênteses |
-| `invalid_escape` | `"\r"` e outros escapes que não existem |
+| `namespace_as_value` | namespace (como `Json`) usado como valor, em geral por falta de parênteses |
+| `invalid_escape` | escape que não existe, como `"\r"` |
 | `interp_unclosed` | `{` sem `}` num texto com crase |
 | `interp_empty` | `{}` vazio num texto com crase |
 | `operator_types` | operador com tipos que não combinam (`"x" * 5`, `lista + lista`) |
 | `wrong_arity` | número de argumentos errado |
 | `unknown_name` | variável, função ou struct inexistente (com "quer dizer ...?" quando há nome parecido) |
 | `unknown_member` | função inexistente num namespace (`Json.decod`) |
-| `booster_function` | função que o booster não expõe (a mensagem lista as que ele expõe) |
 | `nil_index` | `x["a"]` com `x` nil (a mensagem diz qual expressão era nil) |
+| `booster_function` | função que o booster não expõe (a mensagem lista as que ele expõe) |
+| `type_duplicate` | duas structs, interfaces, enums ou variantes com o mesmo nome |
+
+**`const`**
+
+| `code` | Quando |
+|---|---|
+| `const_assign` | reatribuir ou alterar por dentro uma `const` |
+| `const_not_constant` | `const` com chamada de função ou outro valor que não é fixo |
+| `const_duplicate` | `const` repetida, com o nome de uma função, ou `var` com o nome de uma `const` do mesmo bloco |
+| `const_shadow` | variável ou parâmetro com o nome de uma `const` visível |
+| `const_cycle` | `const` que depende de si mesma |
+
+**`async`**
+
+| `code` | Quando |
+|---|---|
+| `async_not_function` | `async:` sem o nome de uma função, ou com outra coisa no lugar do nome |
+| `async_unknown_function` | `async:nome` com um nome que não é função do projeto (nativa, de booster ou inexistente) |
+
+**Banco**
+
+| `code` | Quando |
+|---|---|
 | `sql_nil_literal` | `nil` escrito no texto do SQL (em SQL é `null`) |
-| `crypto_key_missing`, `crypto_key_invalid` | `Crypto`: falta `DJO_CRYPTO_KEY` / ela está malformada |
+| `db_first_arg` | o primeiro argumento de `Db.query` e afins não é um banco (texto fora do modo antigo, nil ou outro tipo) |
+| `db_global_removed` | `Db` sem banco no 1º argumento, ou `Db.open` solto, no modo `-db-strict` (o banco global sai de vez na v0.13): use `var db = Db.open:...` |
+| `db_stale` | valor de banco usado em outra execução da que o abriu |
+| `db_closed` | valor de banco usado depois de `Db.close` |
+| `db_same_file` | abrir um segundo banco do mesmo arquivo SQLite enquanto o primeiro tem uma transação aberta |
+| `db_job_arg` | banco passado como argumento de `Job.run` (abra o banco dentro do job) |
+
+**`lock`**
+
+| `code` | Quando |
+|---|---|
+| `lock_args` | `key[...]` ou `wait[...]` do `lock` inválido |
+| `lock_busy` | não deu a vez no `wait` (numa página sem captura vira 503 com `Retry-After`) |
+| `lock_reentrant` | pegar de novo, na mesma execução, a trava que ela já segura |
+| `lock_in_transaction` | pegar a trava com `Db.begin` aberto |
+| `lock_revoked` | a trava foi retomada porque a execução passou do tempo |
+
+**`Limit`**
+
+| `code` | Quando |
+|---|---|
+| `limit_args` | argumentos de `Limit.*` inválidos (chave, quantas, janela, cabeçalhos) |
+
+**`Crypto`**
+
+| `code` | Quando |
+|---|---|
+| `crypto_key_missing` | falta `DJO_CRYPTO_KEY` |
+| `crypto_key_invalid` | `DJO_CRYPTO_KEY` (ou a chave antiga) está malformada |
+| `crypto_input_invalid` | argumento que não é texto, formato desconhecido ou texto grande demais |
+| `crypto_seal_failed` | `Crypto.seal` não conseguiu cifrar |
 | `crypto_open_failed` | `Crypto.open`: chave, contexto ou texto não batem (a mensagem não diz qual) |
 | `crypto_key_unknown` | `Crypto.open`: o texto foi cifrado com uma chave que não está mais configurada |
-| `crypto_input_invalid` | `Crypto`: argumento que não é texto, formato desconhecido, texto grande demais |
+
+**`djo check`**
+
+| `code` | Quando |
+|---|---|
+| `syntax` | erro de sintaxe achado pelo `djo check` |
+| `db_open_global` | `Db.open` solto (banco global) achado pelo `djo check` |
+| `db_global_call` | `Db.query`, `Db.exec`, `Db.one`, `Db.page`, `Db.begin`, `Db.commit` ou `Db.rollback` sem banco, achado pelo `djo check` |
 
 **Lançar um erro: `reject:`.**
 
