@@ -123,6 +123,39 @@ print c.descrever:                           // carro, veículo ABC-123
 **Qual usar?** Herança para "é um" (carro é um veículo); composição para "tem um"
 (post tem um autor). Na dúvida, prefira a composição.
 
+## Enum: uma forma entre várias
+
+`enum` declara um tipo que é **uma entre algumas variantes**, cada uma com os seus campos. É uma struct-base (que ninguém cria) e uma struct filha por variante, então tudo da herança vale: `is`, métodos e `match` por tipo.
+
+```
+enum Forma
+    Circulo
+        raio[Float]
+    Quadrado
+        lado[Float]
+    Ponto
+    f descreve
+        return "uma forma"
+
+var c = Circulo:2.5
+print c.raio             // 2.5
+print c.descreve:        // uma forma (método do enum, vale em todas as variantes)
+print is:c:"Forma"       // true
+print is:c:"Quadrado"    // false
+
+match
+    val[c]
+    case[Circulo] print "redonda"
+    case[Quadrado, Ponto] print "outra"
+```
+
+- O nome do enum e os das variantes começam com **maiúscula**. Cada variante lista seus campos logo abaixo do nome (`nome[Tipo]`, com `nocall` e valor padrão, como numa struct); métodos (`f`) ficam no enum e valem em todas.
+- `Forma:` (o enum em si) dá erro: construa uma variante. As variantes entram no mesmo mundo de nomes das structs.
+- No `match`, `case[Circulo]` compara o **tipo** quando o valor é um objeto e `Circulo` é uma struct ou variante; `case[Forma]` casa qualquer variante. Se existir uma **variável** com esse nome, vale o valor dela, como sempre.
+- `enum` é palavra reservada (`var enum = 1` não vale). Vale no `core/` do projeto e do booster, como as structs.
+- O `match` ainda **não confere** se você tratou todas as variantes: coloque um `else`.
+- Duas structs ou variantes com o mesmo nome não dão erro hoje (a última vence): não repita nomes entre enums e structs.
+
 ## Interfaces
 
 Uma interface lista os métodos que um tipo precisa ter. Como no Go, **não é preciso
