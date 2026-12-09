@@ -40,9 +40,13 @@ func (in *Interp) loadCore(root string) error {
 				d.File, _ = filepath.Rel(root, f)
 				in.funcs[d.Name] = d
 			case *StructDecl:
-				in.declare(d.Name, d.Line, d, nil)
+				if err := in.declareErr(d.Name, d.Line, d, nil); err != nil {
+					return coreError(root, f, err)
+				}
 			case *InterfaceDecl:
-				in.declare(d.Name, d.Line, nil, d)
+				if err := in.declareErr(d.Name, d.Line, nil, d); err != nil {
+					return coreError(root, f, err)
+				}
 			case *ConstStmt:
 				if err := in.addConst(in.consts, d, in.funcs); err != nil {
 					return coreError(root, f, err)
