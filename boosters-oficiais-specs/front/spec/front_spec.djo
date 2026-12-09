@@ -237,3 +237,45 @@ f it_script_drop_remove_item_e_avisa_o_state
     var fonte = "state lista = [1, 2]\n\nf vai\n    drop:lista:0\n    var x = drop:[5, 6]:1\n"
     expect.include:(js:fonte):"djo_drop(djo_State_get(\"lista\"), 0); djo_State_touch(\"lista\");"
     expect.include:(js:fonte):"const djo_drop ="
+
+// --- struct ---
+
+f it_script_struct_vira_classe
+    var fonte = "struct Post{\n    id[Int] nocall = 100\n    titulo[String]\n    publicado[Bool] = false\n\n    f publicar\n        self.publicado = true\n}\n\nvar p = Post:\"Oi\"\nvar q = Post:.:true\n"
+    expect.include:(js:fonte):"class Post {"
+    expect.include:(js:fonte):"this.id = 100;"
+    expect.include:(js:fonte):"this.titulo = a0 === undefined ? \"\" : a0;"
+    expect.include:(js:fonte):"this.publicado = a1 === undefined ? false : a1;"
+    expect.include:(js:fonte):"this.publicado = true;"
+    expect.include:(js:fonte):"let p = new Post(\"Oi\");"
+    expect.include:(js:fonte):"let q = new Post(undefined, true);"
+
+f it_script_struct_sonof_e_super
+    var fonte = "struct V{\n    placa[String]\n    f d\n        return self.placa\n}\n\nstruct C sonof V{\n    portas[Int] = 4\n    f d\n        return super.d:\n}\n"
+    expect.include:(js:fonte):"class C extends V {"
+    expect.include:(js:fonte):"super(a0);"
+    expect.include:(js:fonte):"return super.d();"
+
+f it_script_struct_composicao_e_is
+    var fonte = "struct A{\n    nome[String]\n}\n\nstruct P{\n    A\n    t[String]\n}\n\ninterface I{\n    f m\n}\n\nprint is:(P:.:\"x\"):\"I\"\n"
+    expect.include:(js:fonte):"djo_embed(P, \"A\", A);"
+    expect.include:(js:fonte):"this.A = a0 === undefined ? new A() : a0;"
+    expect.include:(js:fonte):"const djo__ifaces = { I: [\"m\"] };"
+    expect.include:(js:fonte):"djo_is(new P(undefined, \"x\"), \"I\")"
+
+f it_script_struct_metodo_async_espera
+    var fonte = "struct T{\n    f espera\n        Time.sleep:10\n        return 1\n}\n\nf usa\n    var t = T:\n    return t.espera:\n"
+    expect.include:(js:fonte):"async espera() {"
+    expect.include:(js:fonte):"async function usa() {"
+    expect.include:(js:fonte):"return await t.espera();"
+
+f it_script_struct_erros
+    expect.include:(js:"print self.x\n"):"'self' só existe dentro de um método"
+    expect.include:(js:"struct a{\n    x[Int]\n}\n"):"letra maiúscula"
+    expect.include:(js:"struct A sonof B{\n    x[Int]\n}\n"):"que não é uma struct deste arquivo"
+    expect.include:(js:"struct A sonof B{\n    x[Int]\n}\nstruct B sonof A{\n    y[Int]\n}\n"):"circular"
+    expect.include:(js:"struct A{\n    f m\n        return super.m:\n}\n"):"'super' só existe"
+    expect.include:(js:"f g\n    params[a, b]\n    return a\nprint g:.:1\n"):"só vale ao criar uma struct"
+
+f it_script_struct_persist_com_classe
+    expect.include:(js:"struct T{\n    id[Int]\n}\nState.persist:\"ts\":\"store\":T\n"):"djo_State_persist(\"ts\", \"store\", T);"
