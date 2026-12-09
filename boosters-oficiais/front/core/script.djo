@@ -175,7 +175,7 @@ f sc_startsarg
         return true
     if
         cond[t["k"] == "sym"]
-        return contains:["(", "[", "{", "-"]:t["t"]
+        return contains:["(", "[", "{", "-", "."]:t["t"]
     return false
 
 f sc_continues
@@ -318,6 +318,12 @@ f sc_callname
         var alvo = args[0] + "(" + (join:(slice:args:1):", ") + ")"
         return sc_expr:("(async () => { try { await " + alvo + "; } catch (e) { console.error(e); } })()"):20
     if
+        cond[has:p["structs"]:name]
+        return sc_expr:("new " + name + "(" + lista + ")"):20
+    if
+        cond[p["dots"] > 0]
+        sc_fail:t:"o '.' no lugar de um argumento só vale ao criar uma struct"
+    if
         cond[has:p["user"]:name]
         push:ctx["calls"]:name
         if
@@ -365,15 +371,24 @@ f sc_nsname
 f sc_callargs
     params[p]
     arr args = []
+    p["dots"] = 0
     if
         cond[not (sc_startsarg:p)]
         return args
     p["nocall"] = p["nocall"] + 1
     var seguir = true
+    var pontos = 0
     while
         cond[seguir]
-        var a = sc_add:p
-        push:args:a["c"]
+        var dt = sc_peek:p
+        if
+            cond[sc_sym:dt:"." and not dt["f"]]
+            sc_next:p
+            push:args:"undefined"
+            pontos++
+        else
+            var a = sc_add:p
+            push:args:a["c"]
         var c = sc_peek:p
         if
             cond[sc_sym:c:":" and not c["f"]]
@@ -384,6 +399,7 @@ f sc_callargs
         else
             seguir = false
     p["nocall"] = p["nocall"] - 1
+    p["dots"] = pontos
     return args
 
 f sc_postfix
@@ -441,7 +457,13 @@ f sc_postfix
                     cond[has:x:"ns"]
                     x = sc_nsname:p:x:nome:args
                 else
+                    var mkey = "." + nome["t"]
+                    push:p["ctx"]["calls"]:mkey
                     x = sc_expr:((sc_wrap:x:20) + "." + nome["t"] + "(" + (join:args:", ") + ")"):20
+                    if
+                        cond[has:p["async"]:mkey]
+                        p["ctx"]["async"] = true
+                        x = sc_expr:("await " + x["c"]):15
             else
                 x = sc_expr:((sc_wrap:x:20) + "." + nome["t"]):20
                 x["lv"] = true
@@ -540,6 +562,20 @@ f sc_primary
             cond[sc_sym:n:"{" and not n["f"]]
             p["pos"] = p["pos"] - 1
             return sc_promise:p
+    if
+        cond[w == "self" and not (has:p["user"]:w)]
+        if
+            cond[not p["method"]]
+            sc_fail:t:"'self' só existe dentro de um método de struct"
+        var me = sc_expr:"this":20
+        me["lv"] = true
+        return me
+    if
+        cond[w == "super" and not (has:p["user"]:w)]
+        if
+            cond[not p["super"]]
+            sc_fail:t:"'super' só existe num método de uma struct com sonof"
+        return sc_expr:"super":20
     var c = sc_peek:p
     if
         cond[has:p["states"]:w]
@@ -569,7 +605,7 @@ f sc_primary
         cond[has:p["els"]:w]
         e["el"] = true
     if
-        cond[contains:(rt_namespaces:):w and not (has:p["user"]:w)]
+        cond[contains:(rt_namespaces:):w and not (has:p["user"]:w) and not (has:p["structs"]:w)]
         e["ns"] = true
         e["id"] = w
     return e
@@ -664,7 +700,7 @@ f sc_tpl
             for
                 each[tk in toks]
                 tk["l"] = tk["l"] + part["l"] - 1
-            var sub = {"toks": toks, "pos": 0, "nocall": 0, "ctx": p["ctx"], "used": p["used"], "user": p["user"], "states": p["states"], "sroots": p["sroots"], "async": p["async"], "els": p["els"]}
+            var sub = {"toks": toks, "pos": 0, "nocall": 0, "ctx": p["ctx"], "used": p["used"], "user": p["user"], "states": p["states"], "sroots": p["sroots"], "structs": p["structs"], "method": p["method"], "super": p["super"], "dots": 0, "async": p["async"], "els": p["els"]}
             var e = sc_expression:sub
             var x = sc_peek:sub
             if
@@ -799,6 +835,12 @@ f sc_stmt
         if
             cond[w == "f"]
             return sc_func:p
+        if
+            cond[w == "struct" and t["f"]]
+            return sc_struct:p
+        if
+            cond[w == "interface" and t["f"]]
+            return sc_interface:p
         if
             cond[w == "while"]
             return sc_while:p
@@ -978,12 +1020,25 @@ f sc_params
 
 f sc_func
     params[p]
+    return sc_funcx:p:nil
+
+// owner: nil numa função solta; num método, {"parent": a struct tem sonof?}
+f sc_funcx
+    params[p, owner]
     var ft = sc_next:p
     var name = sc_ident:p:"o nome da função"
     var b = sc_open:p:ft
     var saved = p["ctx"]
     var ctx = {"async": false, "calls": []}
     p["ctx"] = ctx
+    var savedM = p["method"]
+    var savedS = p["super"]
+    var key = name["t"]
+    if
+        cond[owner != nil]
+        key = "." + name["t"]
+        p["method"] = true
+        p["super"] = owner["parent"]
     arr names = []
     if
         cond[sc_more:b and sc_id:(sc_peek:p):"params"]
@@ -991,12 +1046,17 @@ f sc_func
     var body = sc_body:b
     sc_close:b:("a função '" + name["t"] + "'")
     p["ctx"] = saved
-    p["info"][name["t"]] = {"direct": ctx["async"], "calls": ctx["calls"]}
-    var pre = "function "
+    p["method"] = savedM
+    p["super"] = savedS
+    p["info"][key] = {"direct": ctx["async"], "calls": ctx["calls"]}
+    var head = name["t"]
     if
-        cond[ctx["async"] or has:p["async"]:name["t"]]
-        pre = "async function "
-    return pre + name["t"] + "(" + (join:names:", ") + ") {\n" + body + "}"
+        cond[owner == nil]
+        head = "function " + name["t"]
+    if
+        cond[ctx["async"] or has:p["async"]:key]
+        head = "async " + head
+    return head + "(" + (join:names:", ") + ") {\n" + body + "}"
 
 f sc_cond
     params[p, head]
@@ -1350,7 +1410,7 @@ f sc_prescan
 f sc_pass
     params[src[String], asyncset]
     var toks = lex:src:"script"
-    var p = {"toks": toks, "pos": 0, "nocall": 0, "used": {}, "user": sc_prescan:toks, "states": sc_prescan_states:toks, "sroots": {}, "async": asyncset, "info": {}, "els": {}, "ctx": {"async": false, "calls": []}}
+    var p = {"toks": toks, "pos": 0, "nocall": 0, "used": {}, "user": sc_prescan:toks, "states": sc_prescan_states:toks, "sroots": {}, "structs": sc_prescan_structs:toks, "structdefs": [], "ifaces": {}, "method": false, "super": false, "dots": 0, "async": asyncset, "info": {}, "els": {}, "ctx": {"async": false, "calls": []}}
     arr stm = []
     while
         cond[(sc_peek:p)["k"] != "eof"]
@@ -1389,6 +1449,7 @@ f sc_compile
         cond[len:set > 0]
         r = sc_pass:src:set
     var p = r["p"]
+    var classes = sc_classes:p
     arr helpers = []
     var all = rt_all:
     for
@@ -1400,4 +1461,254 @@ f sc_compile
     if
         cond[len:helpers > 0]
         out = out + (join:helpers:"\n") + "\n\n"
+    if
+        cond[classes != ""]
+        out = out + classes + "\n\n"
     return out + r["body"] + "\n"
+
+
+// ---------- struct e interface ----------
+
+// nomes das structs do arquivo (valem antes da declaração)
+f sc_prescan_structs
+    params[toks]
+    map st = {}
+    var n = len:toks
+    var i = 0
+    while
+        cond[i + 1 < n]
+        var t = toks[i]
+        if
+            cond[t["k"] == "id" and t["t"] == "struct" and t["f"] and toks[i + 1]["k"] == "id"]
+            st[toks[i + 1]["t"]] = true
+        i++
+    return st
+
+f sc_zero
+    params[tipo[String]]
+    if
+        cond[tipo == "Int" or tipo == "Float"]
+        return "0"
+    if
+        cond[tipo == "String"]
+        return "\"\""
+    if
+        cond[tipo == "Bool"]
+        return "false"
+    if
+        cond[tipo == "Arr"]
+        return "[]"
+    if
+        cond[tipo == "Map"]
+        return "{}"
+    return "null"
+
+f sc_struct
+    params[p]
+    var st = sc_next:p
+    var name = sc_ident:p:"o nome da struct"
+    var first = slice:name["t"]:0:1
+    if
+        cond[first != upper:first]
+        sc_fail:name:"o nome da struct começa com letra maiúscula"
+    var parent = nil
+    var nx = sc_peek:p
+    if
+        cond[sc_id:nx:"sonof" and not nx["f"]]
+        sc_next:p
+        parent = (sc_ident:p:"o nome da struct pai")["t"]
+    var b = sc_open:p:st
+    arr items = []
+    arr methods = []
+    var owner = {"parent": parent != nil}
+    while
+        cond[sc_more:b]
+        var t = sc_peek:p
+        var n = sc_at:p:1
+        if
+            cond[t["k"] != "id"]
+            sc_fail:t:("dentro da struct esperava um campo, um método ou outra struct, encontrei " + (sc_describe:t))
+        if
+            cond[t["t"] == "f" and not (sc_sym:n:":")]
+            push:methods:(sc_funcx:p:owner)
+        elif
+            cond[sc_sym:n:"[" and not n["f"]]
+            sc_next:p
+            sc_next:p
+            var tipo = sc_ident:p:"o tipo do campo"
+            sc_expect:p:"]"
+            var nocall = false
+            var def = nil
+            var o = sc_peek:p
+            if
+                cond[sc_id:o:"nocall" and not o["f"]]
+                nocall = true
+                sc_next:p
+            var eq = sc_peek:p
+            if
+                cond[sc_sym:eq:"=" and not eq["f"]]
+                sc_next:p
+                def = (sc_expression:p)["c"]
+            if
+                cond[def == nil]
+                def = sc_zero:tipo["t"]
+            push:items:{"kind": "field", "name": t["t"], "nocall": nocall, "def": def}
+        elif
+            cond[n["f"] or sc_sym:n:"}" or n["k"] == "eof"]
+            var f1 = slice:t["t"]:0:1
+            if
+                cond[f1 != upper:f1]
+                sc_fail:t:("'" + t["t"] + "' não é campo (faltou [Tipo]) nem outra struct (nome com maiúscula)")
+            sc_next:p
+            push:items:{"kind": "embed", "name": t["t"], "nocall": false, "def": "new " + t["t"] + "()"}
+        else
+            sc_fail:t:("campo mal escrito: use nome[Tipo], com ' = valor' e 'nocall' se quiser")
+    sc_close:b:("a struct '" + name["t"] + "'")
+    push:p["structdefs"]:{"name": name["t"], "parent": parent, "items": items, "methods": methods, "tok": name}
+    return ""
+
+f sc_interface
+    params[p]
+    var st = sc_next:p
+    var name = sc_ident:p:"o nome da interface"
+    var b = sc_open:p:st
+    arr ms = []
+    while
+        cond[sc_more:b]
+        var t = sc_peek:p
+        if
+            cond[not (sc_id:t:"f")]
+            sc_fail:t:("dentro da interface só vão assinaturas 'f nome', encontrei " + (sc_describe:t))
+        sc_next:p
+        var m = sc_ident:p:"o nome do método"
+        push:ms:m["t"]
+        if
+            cond[sc_id:(sc_peek:p):"params"]
+            sc_params:p
+    sc_close:b:("a interface '" + name["t"] + "'")
+    p["ifaces"][name["t"]] = ms
+    return ""
+
+f sc_visit
+    params[by, d, seen, order]
+    var nm = d["name"]
+    if
+        cond[has:seen:nm]
+        if
+            cond[seen[nm] == 1]
+            sc_fail:d["tok"]:("herança ou inclusão circular em '" + nm + "'")
+        return nil
+    seen[nm] = 1
+    arr deps = []
+    if
+        cond[d["parent"] != nil]
+        push:deps:d["parent"]
+    for
+        each[it in d["items"]]
+        if
+            cond[it["kind"] == "embed"]
+            push:deps:it["name"]
+    for
+        each[dn in deps]
+        if
+            cond[not (has:by:dn)]
+            sc_fail:d["tok"]:("'" + nm + "' usa '" + dn + "', que não é uma struct deste arquivo")
+        sc_visit:by:by[dn]:seen:order
+    seen[nm] = 2
+    push:order:d
+    return nil
+
+f sc_ctorn
+    params[by, d]
+    var n = 0
+    if
+        cond[d["parent"] != nil]
+        n = sc_ctorn:by:by[d["parent"]]
+    for
+        each[it in d["items"]]
+        if
+            cond[not it["nocall"]]
+            n++
+    return n
+
+// as structs viram classes do JS, no começo do arquivo (pai e incluídas antes)
+f sc_classes
+    params[p]
+    var defs = p["structdefs"]
+    if
+        cond[len:defs == 0 and not (has:p["used"]:"is")]
+        return ""
+    map by = {}
+    for
+        each[d in defs]
+        if
+            cond[has:by:d["name"]]
+            sc_fail:d["tok"]:("a struct '" + d["name"] + "' foi declarada duas vezes")
+        by[d["name"]] = d
+    arr order = []
+    map seen = {}
+    for
+        each[d in defs]
+        sc_visit:by:d:seen:order
+    arr out = []
+    arr embeds = []
+    for
+        each[d in order]
+        var total = sc_ctorn:by:d
+        var pn = 0
+        arr ps = []
+        for
+            each[i in range:0:total]
+            push:ps:("a" + (str:i))
+        arr cb = []
+        var head = "class " + d["name"]
+        if
+            cond[d["parent"] != nil]
+            pn = sc_ctorn:by:by[d["parent"]]
+            head = head + " extends " + d["parent"]
+            push:cb:("super(" + (join:(slice:ps:0:pn):", ") + ");")
+        var idx = pn
+        arr fnames = []
+        for
+            each[it in d["items"]]
+            push:fnames:(sc_jsstr:it["name"])
+            if
+                cond[it["kind"] == "embed"]
+                push:embeds:{"s": d["name"], "e": it["name"]}
+            if
+                cond[it["nocall"]]
+                push:cb:("this." + it["name"] + " = " + it["def"] + ";")
+            else
+                var a = ps[idx]
+                push:cb:("this." + it["name"] + " = " + a + " === undefined ? " + it["def"] + " : " + a + ";")
+                idx++
+        arr body = []
+        push:body:("constructor(" + (join:ps:", ") + ") {\n" + (sc_ind:(join:cb:"\n")) + "\n}")
+        push:body:("static _f = [" + (join:fnames:", ") + "];")
+        for
+            each[m in d["methods"]]
+            push:body:m
+        push:out:(head + " {\n" + (sc_ind:(join:body:"\n")) + "\n}")
+    if
+        cond[len:embeds > 0]
+        sc_use:p:"embed"
+        for
+            each[em in embeds]
+            push:out:("djo_embed(" + em["s"] + ", " + (sc_jsstr:em["e"]) + ", " + em["e"] + ");")
+    if
+        cond[has:p["used"]:"is"]
+        arr tn = []
+        for
+            each[d in order]
+            push:tn:d["name"]
+        push:out:("const djo__types = { " + (join:tn:", ") + " };")
+        arr im = []
+        for
+            each[nm, ms in p["ifaces"]]
+            arr q = []
+            for
+                each[m in ms]
+                push:q:(sc_jsstr:m)
+            push:im:(nm + ": [" + (join:q:", ") + "]")
+        push:out:("const djo__ifaces = { " + (join:im:", ") + " };")
+    return join:out:"\n"

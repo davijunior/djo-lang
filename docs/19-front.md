@@ -213,6 +213,31 @@ As expressões são um subconjunto seguro (sem `eval`): nomes de state, `.campo`
 
 `push`, `drop` e `del` sobre um `state`, e `item.campo = x` dentro de `for each[item in estado]`, avisam o state sozinhos.
 
+### Structs e interfaces
+
+`struct` funciona como na linguagem (`docs/02-structs.md`) e vira uma `class` do JavaScript:
+
+```djo
+struct Tarefa{
+    id[Int]
+    titulo[String]
+    feita[Bool] = false
+
+    f alternar
+        self.feita = not self.feita
+}
+
+var t = Tarefa:1:"Estudar"      // new Tarefa(1, "Estudar")
+var u = Tarefa:.:"sem id"       // '.' pede o valor padrão
+t.alternar:
+```
+
+Funciona: campos com valor padrão e `nocall`, métodos com `self`, `sonof` com `super.metodo:`, composição (uma linha só com o nome de outra struct, que promove campos e métodos), `interface` e `is:valor:"Tipo"` (`Int`, `Float`, `String`, `Bool`, `Arr`, `Map`, `Nil`, `Any`, structs, pais e interfaces). Métodos que esperam algo (`Time.sleep`, `Http.get`) ficam `async`, e quem os chama ganha `await`.
+
+O que **não** é checado: o tipo dos campos e dos parâmetros (`p.titulo = 10` não dá erro) e se um argumento cumpre uma interface. As structs são declaradas no topo do arquivo gerado, então podem ser usadas antes de aparecerem no código. Num `state`, `item.metodo:` e `item.campo = x` avisam o state como qualquer outra mudança por dentro.
+
+Dados salvos com `State.persist` voltam como mapas simples. Para recuperar as instâncias (e os métodos), passe a struct: `State.persist:"tarefas":"store":Tarefa`. Structs incluídas dentro de outra não são reconstruídas nesse caminho.
+
 ### Estilo direto em um `Element`
 
 Um parâmetro `params[e[Element]]` (ou uma variável vinda de `Dom.get:`/`Dom.create:`) aceita propriedades de CSS como chamada:
