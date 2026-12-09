@@ -59,15 +59,28 @@ func (in *Interp) link(sd *StructDecl, line int) {
 	sd.linked = true
 }
 
-// declare registra uma struct ou interface; os nomes são únicos.
+// declare registra uma struct, variante de enum ou interface; os nomes são únicos (no REPL, que recarrega
+// o que o usuário reescreve, o nome novo substitui o antigo).
 func (in *Interp) declare(name string, line int, sd *StructDecl, id *InterfaceDecl) {
-	_, isS := in.structs[name]
-	_, isI := in.interfaces[name]
-	if (isS || isI) && !(sd != nil && in.structs[name] == sd) && !(id != nil && in.interfaces[name] == id) {
-		// recarregar o mesmo nome (REPL) é permitido; misturar struct com interface não
-		if (sd != nil && isI) || (id != nil && isS) {
-			fail(line, "'%s' já existe como %s", name, map[bool]string{true: "interface", false: "struct"}[isI])
+	oldS, isS := in.structs[name]
+	oldI, isI := in.interfaces[name]
+	same := (sd != nil && oldS == sd) || (id != nil && oldI == id)
+	if (isS || isI) && !same && !in.Echo {
+		what, at := "struct", 0
+		if isI {
+			what = "interface"
+			at = oldI.Line
+		} else {
+			at = oldS.Line
+			if oldS.Enum {
+				what = "enum"
+			} else if oldS.Parent != "" {
+				if base, ok := in.structs[oldS.Parent]; ok && base.Enum {
+					what = "variante do enum " + base.Name
+				}
+			}
 		}
+		failc(line, codeTypeDup, "'%s' já existe como %s (linha %d); struct, interface, enum e variante não podem repetir o nome", name, what, at)
 	}
 	if sd != nil {
 		in.structs[name] = sd
@@ -348,4 +361,19 @@ func (in *Interp) methodCall(n *MethodCall, env *Env) any {
 		fail(n.Line, "%s não tem o método '%s'", inst.Def.Name, n.Name)
 	}
 	return in.invoke(m, owner.Def.Name+"."+n.Name, n.Args, env, owner, n.Line)
+}
+
+// declareErr é o declare para quem carrega o core/ e devolve erro em vez de interromper.
+func (in *Interp) declareErr(name string, line int, sd *StructDecl, id *InterfaceDecl) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			de, ok := r.(*djoError)
+			if !ok {
+				panic(r)
+			}
+			err = de
+		}
+	}()
+	in.declare(name, line, sd, id)
+	return nil
 }

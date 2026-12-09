@@ -579,7 +579,9 @@ func (in *Interp) loadBoosterFiles(root, dir string, files []string, b *booster)
 				if !internal {
 					return coreError(root, f, &djoError{Line: d.Line, Msg: "structs ficam no core/ do booster; fora dele só valem funções (f)"})
 				}
-				in.declare(d.Name, d.Line, d, nil)
+				if err := in.declareErr(d.Name, d.Line, d, nil); err != nil {
+					return coreError(root, f, err)
+				}
 				for _, m := range d.Methods { // métodos também rodam dentro do booster
 					m.Booster = b
 				}
@@ -587,7 +589,9 @@ func (in *Interp) loadBoosterFiles(root, dir string, files []string, b *booster)
 				if !internal {
 					return coreError(root, f, &djoError{Line: d.Line, Msg: "interfaces ficam no core/ do booster; fora dele só valem funções (f)"})
 				}
-				in.declare(d.Name, d.Line, nil, d)
+				if err := in.declareErr(d.Name, d.Line, nil, d); err != nil {
+					return coreError(root, f, err)
+				}
 			case *ConstStmt:
 				if err := in.addConst(b.consts, d, b.funcs, b.priv); err != nil {
 					return coreError(root, f, err)

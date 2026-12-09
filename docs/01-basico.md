@@ -316,6 +316,7 @@ erro (linha 3): divisão por zero
 | `const_cycle` | `const` que depende de si mesma |
 | `async_not_function` | `async:` sem o nome de uma função, ou com outra coisa no lugar do nome |
 | `async_unknown_function` | `async:nome` com um nome que não é função do projeto (nativa, de booster ou inexistente) |
+| `type_duplicate` | duas structs, interfaces, enums ou variantes com o mesmo nome |
 | `nested_call` | `:` a mais; chamada usada como argumento sem parênteses |
 | `namespace_as_value` | `Json` (um namespace) usado como valor, em geral por falta de parênteses |
 | `invalid_escape` | `"\r"` e outros escapes que não existem |

@@ -44,3 +44,17 @@ func TestEnumNoCoreDoProjeto(t *testing.T) {
 		t.Fatalf("saída %q, erro %v", out, err)
 	}
 }
+
+func TestNomesDeTipoNaoRepetem(t *testing.T) {
+	runPromiseCases(t, []promiseCase{
+		{"duas structs", "struct A\n    x[Int]\nstruct A\n    y[Int]\n", "", "já existe como struct"},
+		{"struct e interface", "struct A\n    x[Int]\ninterface A\n    f m\n", "", "já existe"},
+		{"variante em dois enums", "enum E\n    A\nenum F\n    A\n", "", "variante do enum E"},
+		{"variante com nome de struct", "struct A\n    x[Int]\nenum E\n    A\n", "", "já existe como struct"},
+		{"o enum com nome de struct", "struct E\n    x[Int]\nenum E\n    A\n", "", "já existe como struct"},
+	})
+	out, err := constRun(t, map[string]string{"core/a.djo": "enum E\n    A\n", "core/b.djo": "struct A\n    x[Int]\n"}, "print 1\n")
+	if err == nil || codeOf(err) != codeTypeDup {
+		t.Fatalf("esperava type_duplicate no core, veio %v (saída %q)", err, out)
+	}
+}

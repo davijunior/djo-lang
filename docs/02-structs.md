@@ -154,7 +154,7 @@ match
 - No `match`, `case[Circulo]` compara o **tipo** quando o valor é um objeto e `Circulo` é uma struct ou variante; `case[Forma]` casa qualquer variante. Se existir uma **variável** com esse nome, vale o valor dela, como sempre.
 - `enum` é palavra reservada (`var enum = 1` não vale). Vale no `core/` do projeto e do booster, como as structs.
 - O `match` ainda **não confere** se você tratou todas as variantes: coloque um `else`.
-- Duas structs ou variantes com o mesmo nome não dão erro hoje (a última vence): não repita nomes entre enums e structs.
+- Struct, interface, enum e variante **não repetem o nome** (`type_duplicate`); só o REPL deixa redeclarar.
 
 ## Interfaces
 
