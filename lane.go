@@ -250,6 +250,8 @@ func (s *Server) writeCached(w http.ResponseWriter, r *http.Request, e *cachedRe
 	for k, v := range e.h {
 		h[k] = v
 	}
+	h.Set("X-Djo-Cache", "hit")
+	metaOf(r).cache = "hit"
 	if etagMatches(r.Header.Get("If-None-Match"), e.etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return

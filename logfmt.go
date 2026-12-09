@@ -36,6 +36,7 @@ type reqLogLine struct {
 	Bytes     int64  `json:"bytes,omitempty"`
 	IP        string `json:"ip,omitempty"`
 	ErrorCode string `json:"error_code,omitempty"`
+	Cache     string `json:"cache,omitempty"` // hit, miss, bypass ou off (rotas com "cache")
 	Msg       string `json:"msg,omitempty"`
 	Stack     string `json:"stack,omitempty"`
 }

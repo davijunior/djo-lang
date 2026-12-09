@@ -232,7 +232,18 @@ Mil agentes pedindo `/posts` executam a página **uma vez** a cada 30 segundos. 
 - tela e agente têm entradas separadas, e a query (`?x=1`) faz parte da chave;
 - até 500 respostas de no máximo 256 KB cada; passou disso, as mais antigas saem.
 
-**Um acerto de cache não executa a página.** Contador de visitas, `Db.exec:` que grava, `Job.run:`, `Limit` e `print` no log só rodam nas execuções de verdade: pedidos iguais de visitantes anônimos dentro da janela do cache **não são contados** pela página. Para contar tudo, não use `"cache"` nessa rota (ou conte por fora, no log do servidor). Nos testes, mude a query (`?v=2`) para forçar uma execução nova, já que a query faz parte da chave. Não há, por ora, um jeito de contar os acertos.
+**Um acerto de cache não executa a página.** Contador de visitas, `Db.exec:` que grava, `Job.run:`, `Limit` e `print` no log só rodam nas execuções de verdade: pedidos iguais de visitantes anônimos dentro da janela do cache **não são contados** pela página. Para contar tudo, não use `"cache"` nessa rota (ou conte por fora, no log do servidor). Nos testes, mude a query (`?v=2`) para forçar uma execução nova, já que a query faz parte da chave. Para **contar** os acertos, olhe o cabeçalho `X-Djo-Cache` e o log (abaixo). Para **desligar** o cache sem mexer nas rotas (depurar, medir, rodar em produção sem ele), use `djo serve -no-route-cache`.
+
+**Contando os acertos.** Toda resposta de uma rota com `"cache"` leva `X-Djo-Cache`:
+
+| valor | significa |
+|---|---|
+| `hit` | veio da memória; a página **não** rodou (vale também para o `304`) |
+| `miss` | a página rodou, e a resposta foi guardada se couber |
+| `bypass` | a requisição trazia `Cookie` ou `Authorization`: a página rodou e nada foi guardado |
+| `off` | o servidor está com `-no-route-cache` |
+
+O mesmo valor aparece no log: no formato `text` como ` cache=hit` no fim da linha, e no `json` como o campo `cache`. Rotas sem `"cache"` não têm cabeçalho nem campo. Contar por fora fica assim: `grep -c "cache=hit"` no log, ou `jq 'select(.cache=="hit")'` no JSON.
 
 Use `"cache"` em rotas **públicas** (a mesma resposta para todo mundo). Não use em páginas que mostram dados
 de quem está logado: elas já ficam de fora pelo cookie, mas o jeito certo é nem pedir cache.

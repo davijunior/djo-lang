@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -225,5 +226,52 @@ func TestLaneTabelaCheiaDescartaOMaisAntigo(t *testing.T) {
 	}
 	if _, ok := l.clients["ip0"]; ok {
 		t.Error("devia ter descartado o mais antigo (ip0)")
+	}
+}
+
+func TestCacheContaAcertosNoCabecalhoENoLog(t *testing.T) {
+	srv, ts := laneSite(t, `Route.get:"/lista":{"html": "p/tela.djo", "agent": "p/lista.djo", "cache": 30}
+Route.get:"/livre":{"html": "p/tela.djo", "agent": "p/lista.djo"}`)
+	a := map[string]string{"Accept": J}
+	estado := func(path string, h map[string]string) string {
+		_, _, hd := req(t, ts, path, h)
+		return hd.Get("X-Djo-Cache")
+	}
+	if e := estado("/lista", a); e != "miss" {
+		t.Errorf("1º pedido: %q, esperava miss", e)
+	}
+	if e := estado("/lista", a); e != "hit" {
+		t.Errorf("2º pedido: %q, esperava hit", e)
+	}
+	// 304 de um acerto também é acerto
+	_, _, h1 := req(t, ts, "/lista", a)
+	_, _, h := req(t, ts, "/lista", map[string]string{"Accept": J, "If-None-Match": h1.Get("ETag")})
+	if h.Get("X-Djo-Cache") != "hit" {
+		t.Errorf("304: %q", h.Get("X-Djo-Cache"))
+	}
+	if e := estado("/lista", map[string]string{"Accept": J, "Cookie": "sid=1"}); e != "bypass" {
+		t.Errorf("com cookie: %q, esperava bypass", e)
+	}
+	if e := estado("/livre", a); e != "" {
+		t.Errorf("rota sem cache não leva o cabeçalho: %q", e)
+	}
+	// desligado: a página roda toda vez
+	srv.noRouteCache = true
+	_, b1, h2 := req(t, ts, "/lista", a)
+	_, b2, _ := req(t, ts, "/lista", a)
+	if h2.Get("X-Djo-Cache") != "off" || b1 == b2 {
+		t.Errorf("-no-route-cache: %q, corpos iguais=%v", h2.Get("X-Djo-Cache"), b1 == b2)
+	}
+}
+
+func TestCacheNoLogJSON(t *testing.T) {
+	srv, ts := laneSite(t, `Route.get:"/lista":{"html": "p/tela.djo", "agent": "p/lista.djo", "cache": 30}`)
+	var buf strings.Builder
+	srv.logger = log.New(&buf, "", 0)
+	srv.logFormat = "json"
+	req(t, ts, "/lista", map[string]string{"Accept": J})
+	req(t, ts, "/lista", map[string]string{"Accept": J})
+	if !strings.Contains(buf.String(), `"cache":"miss"`) || !strings.Contains(buf.String(), `"cache":"hit"`) {
+		t.Errorf("o log JSON deveria trazer cache miss e hit:\n%s", buf.String())
 	}
 }

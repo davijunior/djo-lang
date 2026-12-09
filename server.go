@@ -52,6 +52,7 @@ type Server struct {
 	rsize        int64
 	lane         *lane // limites do tráfego de agentes
 	rcache       respCache
+	noRouteCache bool // -no-route-cache: as rotas com "cache" sempre rodam a página
 	askx         askState
 	jobs         jobState     // a fila de jobs (criada no primeiro uso)
 	mailSend     bool         // -dev: Mail.send envia de verdade em vez de gravar o .eml
@@ -97,6 +98,7 @@ type statusWriter struct {
 type reqMeta struct {
 	route   string // o padrão da rota que atendeu (nunca a URL: ela pode ter token)
 	errCode string
+	cache   string // hit, miss, bypass ou off: só nas rotas com "cache"
 }
 
 type reqMetaKey struct{}
@@ -139,9 +141,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				route = "(sem rota)"
 			}
 			s.logJSON(reqLogLine{RequestID: id, Method: r.Method, Route: route, Status: sw.status,
-				MS: time.Since(start).Milliseconds(), Bytes: sw.bytes, IP: logIPOf(clientIP(r), s.logIP), ErrorCode: meta.errCode})
+				MS: time.Since(start).Milliseconds(), Bytes: sw.bytes, IP: logIPOf(clientIP(r), s.logIP), ErrorCode: meta.errCode, Cache: meta.cache})
 		} else {
-			s.logger.Printf("%s %s %d %s", r.Method, r.URL.Path, sw.status, time.Since(start).Round(time.Millisecond))
+			extra := ""
+			if meta.cache != "" {
+				extra = " cache=" + meta.cache
+			}
+			s.logger.Printf("%s %s %d %s%s", r.Method, r.URL.Path, sw.status, time.Since(start).Round(time.Millisecond), extra)
 		}
 	}
 }
@@ -433,6 +439,7 @@ func serveCmd(args []string) int {
 	allowPrivate := fs.Bool("allow-private", false, "deixa as páginas chamarem endereços internos (rede local) com Http.get/post")
 	jobsHTTP := fs.Int("jobs-http", jobHTTPCalls, "máximo de chamadas Http por execução de job, de 1 a 200 (também DJO_JOBS_HTTP; as páginas têm limite próprio)")
 	asyncN := fs.Int("async-max", 1, "quantos promise/async rodam ao mesmo tempo por página ou job, de 1 a 32 (1 = em sequência; também DJO_ASYNC_MAX)")
+	noRouteCache := fs.Bool("no-route-cache", false, "desliga o \"cache\" das rotas: toda requisição roda a página (também DJO_ROUTE_CACHE=off)")
 	strict := fs.Bool("db-strict", false, "o Db sem banco no 1º argumento (jeito antigo) vira erro (também DJO_DB_STRICT=1)")
 	logFormat := fs.String("log-format", "", "formato do log: text (padrão) ou json, uma linha por requisição (também DJO_LOG_FORMAT)")
 	logIP := fs.String("log-ip", "", "IP no log: trunc (padrão: zera o último byte), full ou off (também DJO_LOG_IP)")
@@ -488,6 +495,7 @@ func serveCmd(args []string) int {
 	}
 	srv.lane = newLane(*agentConc, *agentRate)
 	srv.logFormat, srv.logIP = lf, li
+	srv.noRouteCache = *noRouteCache || os.Getenv("DJO_ROUTE_CACHE") == "off"
 	flags := log.LstdFlags
 	if lf == "json" {
 		flags = 0 // a linha JSON já tem o ts

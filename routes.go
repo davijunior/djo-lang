@@ -599,6 +599,17 @@ func (s *Server) serveRoutes(w http.ResponseWriter, r *http.Request, t *routeTab
 		// resposta guardada: só para GET sem cookie nem credencial (nunca mistura usuários)
 		key := ""
 		cacheable := method == http.MethodGet && rt.cache > 0 && r.Header.Get("Cookie") == "" && r.Header.Get("Authorization") == ""
+		if method == http.MethodGet && rt.cache > 0 {
+			state := "miss"
+			switch {
+			case s.noRouteCache:
+				cacheable, state = false, "off"
+			case !cacheable:
+				state = "bypass"
+			}
+			metaOf(r).cache = state
+			w.Header().Set("X-Djo-Cache", state)
+		}
 		if cacheable {
 			key = ctype + "|" + r.URL.RequestURI()
 			if hit := s.rcache.get(key); hit != nil {
