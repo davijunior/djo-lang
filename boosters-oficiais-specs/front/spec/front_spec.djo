@@ -301,3 +301,6 @@ f it_script_router_leitura_e_inexistente
 
 f it_script_mount_traz_o_router_das_rotas_do_html
     expect.include:(js:"Dom.mount:\"#app\"\n"):"const djo_Router__reg ="
+
+f it_script_state_touch_chega_nos_computed
+    expect.include:(js:"state a = []\nState.get:\"a\"\n"):"if (s.f.has(k)) s.f.add(ck);"
