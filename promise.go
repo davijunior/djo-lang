@@ -298,6 +298,7 @@ func (in *Interp) runParts(pe *PromiseExpr, view *Env) (val any, sig any, final 
 			sig = in.guard(func() {
 				e := newEnv(view)
 				if c.Param != "" {
+					in.checkNotShadow(c.Param, pe.Line)
 					e.vars[c.Param] = arg
 				}
 				val = runBlock(c.Body, e)

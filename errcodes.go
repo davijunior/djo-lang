@@ -37,7 +37,7 @@ var errorCodes = []errCodeInfo{
 	{codeConstAssign, "const", "reatribuir ou alterar por dentro uma `const`"},
 	{codeConstNotConst, "const", "`const` com chamada de função ou outro valor que não é fixo"},
 	{codeConstDup, "const", "`const` repetida, com o nome de uma função, ou `var` com o nome de uma `const` do mesmo bloco"},
-	{codeConstShadow, "const", "variável ou parâmetro com o nome de uma `const` visível"},
+	{codeConstShadow, "const", "variável, parâmetro, variável de laço ou parâmetro de `success`/`error` com o nome de uma `const` do `core/`"},
 	{codeConstCycle, "const", "`const` que depende de si mesma"},
 	{codeAsyncNotFunc, "async", "`async:` sem o nome de uma função, ou com outra coisa no lugar do nome"},
 	{codeAsyncUnknown, "async", "`async:nome` com um nome que não é função do projeto (nativa, de booster ou inexistente)"},

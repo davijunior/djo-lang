@@ -189,3 +189,33 @@ func TestConstPalavraReservada(t *testing.T) {
 		t.Errorf("const deve ser palavra reservada")
 	}
 }
+
+// As variáveis de laço e os parâmetros do success/error também não escondem uma const do core/.
+func TestConstSombraEmLacoEClausulas(t *testing.T) {
+	core := map[string]string{"core/c.djo": "const LIM = 5\n"}
+	casos := map[string]string{
+		"each com um nome":     "for{ each[LIM in [1, 2]]\n    print LIM\n}\n",
+		"each valor do mapa":   "for{ each[k, LIM in {\"a\": 1}]\n    print k\n}\n",
+		"each chave do mapa":   "for{ each[LIM, v in {\"a\": 1}]\n    print v\n}\n",
+		"each em texto":        "for{ each[LIM in \"ab\"]\n    print LIM\n}\n",
+		"parâmetro do success": "promise{ return 1 } success{ [LIM] print LIM }\n",
+		"parâmetro do error":   "promise{ reject:\"x\" } error{ [LIM] print LIM }\n",
+	}
+	for nome, src := range casos {
+		if _, err := constRun(t, core, src); codeOf(err) != codeConstShadow {
+			t.Errorf("%s: esperava const_shadow, veio %q (%v)", nome, codeOf(err), err)
+		}
+	}
+	// nome diferente continua valendo, e a const segue legível fora do laço
+	out, err := constRun(t, core, "for{ each[x in [1, 2]]\n    print x + LIM\n}\n")
+	if err != nil || strings.TrimSpace(out) != "6\n7" {
+		t.Errorf("laço normal: %q %v", out, err)
+	}
+	// until: o início do laço também não esconde a const, e o laço normal segue valendo
+	if _, err := constRun(t, core, "until{ eng[LIM = 0 ; LIM == 2 ; LIM++]\n    print LIM\n}\n"); codeOf(err) != codeConstShadow {
+		t.Errorf("until com nome de const: %q %v", codeOf(err), err)
+	}
+	if out, err := constRun(t, core, "until{ eng[i = 0 ; i == 2 ; i++]\n    print i\n}\n"); err != nil || strings.TrimSpace(out) != "0\n1" {
+		t.Errorf("until normal: %q %v", out, err)
+	}
+}

@@ -56,7 +56,7 @@ print `até {LIMITE} itens`
 - **O valor é fixo:** literais, contas, textos, listas e mapas de literais e outras constantes. **Chamada de função não vale** (`const T = Time.now:` dá `const_not_constant`): para um valor calculado use `var` ou uma função.
 - **Não se reatribui nem se altera por dentro:** `LIMITE = 1`, `LIMITE++`, `PAPEIS[0] = "x"`, `push:PAPEIS:"x"`, `del:` e `drop:` dão `const_assign`. Ler uma lista ou um mapa constante entrega uma **cópia**: o que uma função fizer com ela não muda a constante.
 - **Onde vale:** numa página ou num script, no bloco onde foi escrita (como um `var`); dentro de uma função, nela; no **`core/` do projeto**, em **todo o projeto**, sem `require` (a ordem dos arquivos não importa; `const A = B` e `const B = A` dão `const_cycle`); no `core/` ou no `main.djo` de um **booster**, **só no booster** (o projeto não a enxerga, e a do projeto não vale lá dentro).
-- **Nomes:** a mesma constante duas vezes, ou com o nome de uma função, é `const_duplicate`. Uma variável ou parâmetro com o nome de uma constante visível é `const_shadow`. Maiúsculas são a convenção, não obrigação.
+- **Nomes:** a mesma constante duas vezes, ou com o nome de uma função, é `const_duplicate`. Uma variável, parâmetro, variável de laço (`each[x in ...]`, `eng[i = 0 ; ...]`) ou parâmetro de `success`/`error` com o nome de uma constante do `core/` é `const_shadow`. Maiúsculas são a convenção, não obrigação.
 - `const` é palavra reservada: quem tinha uma variável chamada `const` precisa renomeá-la. No REPL (`djo` sem arquivo) dá para **redeclarar** uma constante.
 
 ## Operadores
@@ -335,7 +335,7 @@ erro (linha 3): divisão por zero
 | `const_assign` | reatribuir ou alterar por dentro uma `const` |
 | `const_not_constant` | `const` com chamada de função ou outro valor que não é fixo |
 | `const_duplicate` | `const` repetida, com o nome de uma função, ou `var` com o nome de uma `const` do mesmo bloco |
-| `const_shadow` | variável ou parâmetro com o nome de uma `const` visível |
+| `const_shadow` | variável, parâmetro, variável de laço ou parâmetro de `success`/`error` com o nome de uma `const` do `core/` |
 | `const_cycle` | `const` que depende de si mesma |
 
 **`async`**
