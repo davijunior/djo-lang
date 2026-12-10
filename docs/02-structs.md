@@ -194,6 +194,28 @@ print total:(Livro:100)            // 100
   (`is:3:"Int"`) e structs pai (`is:carro:"Veiculo"`).
 - Interface e struct não podem ter o mesmo nome. Interfaces podem ficar em `core/`.
 
+## Olhando um tipo por dentro: `fields`, `methods` e `variants`
+
+Com o **nome** de uma struct, interface ou enum, o programa descobre o que o tipo tem:
+
+```
+print Carro.fields      // [{"name": "placa", "type": "String"}, {"name": "portas", "type": "Int"}]
+print Carro.methods     // [{"name": "descrever", "params": []}, ...]
+print Forma.variants    // ["Circulo", "Quadrado", "Ponto"]
+
+for{ each[m in Carro.methods]
+    print m["name"]
+}
+```
+
+- `fields`: os campos na ordem da declaração (os do pai primeiro; uma struct incluída por composição aparece como um campo do tipo dela). Cada um é `{"name", "type"}`; campo sem tipo sai como `"Any"`.
+- `methods`: os métodos em ordem alfabética, **com os herdados (`sonof`) e os promovidos por composição**. Cada um é `{"name", "params"}`, e `params` é uma lista de `{"name", "type"}`.
+- `variants`: os nomes das variantes, só em `enum` (em outro tipo é erro).
+- Numa **interface** só vale `methods` (o que ela exige).
+- Vale com o **nome do tipo**, não com um objeto: `p.methods` continua sendo o campo `methods` de `p`, se existir. Se uma variável tiver o nome do tipo, ela vence.
+- Cada consulta devolve uma lista nova: alterá-la não muda o tipo. A forma `Carro.methods:` (com os dois pontos) também vale.
+- Os tipos embutidos (`Arr`, `Map`, `String`...) **não** têm isso: suas funções são soltas e estão em [Referência](06-referencia.md).
+
 ## Em templates
 
 Os métodos de struct dentro de um template precisam de chaves `{ }`.

@@ -265,6 +265,9 @@ func lookupMethod(inst *Instance, name string) (*Instance, *FuncDecl, bool) {
 }
 
 func (in *Interp) member(n *Member, env *Env) any {
+	if r, ok := in.typeReflect(n.X, n.Name, env, n.Line); ok {
+		return r
+	}
 	v := in.eval(n.X, env)
 	if r, ok := dateProp(v, n.Name, n.Line); ok {
 		return r
@@ -298,6 +301,11 @@ func (in *Interp) setField(m *Member, v any, env *Env) {
 }
 
 func (in *Interp) methodCall(n *MethodCall, env *Env) any {
+	if len(n.Args) == 0 { // Carro.methods: com os dois pontos também vale
+		if r, ok := in.typeReflect(n.X, n.Name, env, n.Line); ok {
+			return r
+		}
+	}
 	if id, ok := n.X.(*Ident); ok {
 		if ns, isNative := natives[id.Name]; isNative {
 			if _, shadow := env.get(id.Name); !shadow {
