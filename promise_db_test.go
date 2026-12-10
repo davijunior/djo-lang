@@ -25,27 +25,27 @@ func runPromiseDB(t *testing.T, src string) (string, error) {
 	return out.String(), err
 }
 
-const dbSetup = `Db.open:"p.db"
-Db.exec:"CREATE TABLE IF NOT EXISTS c(id INTEGER, v INTEGER)"
-Db.exec:"DELETE FROM c"
-Db.exec:"INSERT INTO c VALUES (1, 100)"
+const dbSetup = `var db = Db.open:"p.db"
+Db.exec:db:"CREATE TABLE IF NOT EXISTS c(id INTEGER, v INTEGER)"
+Db.exec:db:"DELETE FROM c"
+Db.exec:db:"INSERT INTO c VALUES (1, 100)"
 `
 
 func TestPromiseDbBeginDentroEDesfeito(t *testing.T) {
 	out, err := runPromiseDB(t, dbSetup+`
 uniq promise{
-    Db.begin:
-    Db.exec:"UPDATE c SET v = 0 WHERE id = 1"
+    Db.begin:db
+    Db.exec:db:"UPDATE c SET v = 0 WHERE id = 1"
     reject:"falhou":"no meio"
 }error{
     [e]
     print "erro: " + e["msg"]
 }
-print (Db.one:"SELECT v FROM c WHERE id = 1")["v"]
-Db.begin:
-Db.exec:"UPDATE c SET v = 5 WHERE id = 1"
-Db.commit:
-print (Db.one:"SELECT v FROM c WHERE id = 1")["v"]
+print (Db.one:db:"SELECT v FROM c WHERE id = 1")["v"]
+Db.begin:db
+Db.exec:db:"UPDATE c SET v = 5 WHERE id = 1"
+Db.commit:db
+print (Db.one:db:"SELECT v FROM c WHERE id = 1")["v"]
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -58,13 +58,13 @@ print (Db.one:"SELECT v FROM c WHERE id = 1")["v"]
 func TestPromiseDbBeginDentroEConfirmado(t *testing.T) {
 	out, err := runPromiseDB(t, dbSetup+`
 uniq promise{
-    Db.begin:
-    Db.exec:"UPDATE c SET v = 7 WHERE id = 1"
-    Db.commit:
+    Db.begin:db
+    Db.exec:db:"UPDATE c SET v = 7 WHERE id = 1"
+    Db.commit:db
 }success{
     print "ok"
 }
-print (Db.one:"SELECT v FROM c WHERE id = 1")["v"]
+print (Db.one:db:"SELECT v FROM c WHERE id = 1")["v"]
 `)
 	if err != nil || out != "ok\n7\n" {
 		t.Fatalf("%q %v", out, err)
@@ -73,16 +73,16 @@ print (Db.one:"SELECT v FROM c WHERE id = 1")["v"]
 
 func TestPromiseDbTransacaoDeForaFicaAberta(t *testing.T) {
 	out, err := runPromiseDB(t, dbSetup+`
-Db.begin:
-Db.exec:"UPDATE c SET v = 1 WHERE id = 1"
+Db.begin:db
+Db.exec:db:"UPDATE c SET v = 1 WHERE id = 1"
 uniq promise{
     var x = 1 / 0
 }error{
     [e]
     print "capturado"
 }
-Db.rollback:
-print (Db.one:"SELECT v FROM c WHERE id = 1")["v"]
+Db.rollback:db
+print (Db.one:db:"SELECT v FROM c WHERE id = 1")["v"]
 `)
 	if err != nil || out != "capturado\n100\n" {
 		t.Fatalf("%q %v", out, err)
@@ -91,14 +91,14 @@ print (Db.one:"SELECT v FROM c WHERE id = 1")["v"]
 
 func TestPromiseDbRecusadoComTransacaoAbertaFora(t *testing.T) {
 	out, err := runPromiseDB(t, dbSetup+`
-Db.begin:
+Db.begin:db
 uniq promise{
-    Db.exec:"UPDATE c SET v = 2"
+    Db.exec:db:"UPDATE c SET v = 2"
 }error{
     [e]
     print e["msg"]
 }
-Db.rollback:
+Db.rollback:db
 `)
 	if err != nil || !strings.Contains(out, "há uma transação aberta") {
 		t.Fatalf("%q %v", out, err)

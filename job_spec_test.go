@@ -12,14 +12,14 @@ import (
 
 const jobSpecCore = `f gravar
     params[a[Map]]
-    Db.open:"s.db"
-    Db.exec:"CREATE TABLE IF NOT EXISTS s(t TEXT)"
-    Db.exec:"INSERT INTO s(t) VALUES (?)":[a["texto"]]
+    var db = Db.open:"s.db"
+    Db.exec:db:"CREATE TABLE IF NOT EXISTS s(t TEXT)"
+    Db.exec:db:"INSERT INTO s(t) VALUES (?)":[a["texto"]]
 
 f lido
-    Db.open:"s.db"
-    Db.exec:"CREATE TABLE IF NOT EXISTS s(t TEXT)"
-    return Db.query:"SELECT t FROM s ORDER BY rowid"
+    var db = Db.open:"s.db"
+    Db.exec:db:"CREATE TABLE IF NOT EXISTS s(t TEXT)"
+    return Db.query:db:"SELECT t FROM s ORDER BY rowid"
 
 f quebra
     var x = 1 / 0

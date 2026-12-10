@@ -281,9 +281,6 @@ func (in *Interp) startConc(pe *PromiseExpr, env *Env) (*promiseHandle, bool) {
 	c := in.fork()
 	ft := &forkTable{owner: c, from: in, m: map[*dbHandle]*dbHandle{}}
 	seen := map[any]any{forkKey{}: ft}
-	if in.dbDefault != nil {
-		c.dbDefault = ft.fork(in.dbDefault)
-	}
 	view := &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: snapshotEnv(env, seen)}
 	c.global = &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: snapshotEnv(in.global, seen)}
 	sw := in.seqOut()

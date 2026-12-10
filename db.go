@@ -138,23 +138,15 @@ func (in *Interp) pick(a []any, fn string, line int, sqlFirst bool) (*dbHandle, 
 			if !sqlFirst {
 				failc(line, codeDBFirstArg, "%s: o primeiro argumento é o banco (var db = Db.open:\"arquivo.db\"), mas recebeu String", fn)
 			}
+			failc(line, codeDBGlobalGone, "%s: o banco global foi removido (v0.13); o 1º argumento é o banco, não o SQL: %s", fn, dbRecipe)
 		case nil:
-			failc(line, codeDBFirstArg, "%s: o primeiro argumento é nil (a variável do banco ou do SQL está vazia? %s)", fn, dbRecipe)
+			failc(line, codeDBFirstArg, "%s: o primeiro argumento é nil (a variável do banco está vazia? %s)", fn, dbRecipe)
 		default:
-			failc(line, codeDBFirstArg, "%s: o primeiro argumento é um banco (var db = Db.open:\"arquivo.db\") ou um texto SQL (modo antigo), mas recebeu %s", fn, typeName(a[0]))
+			failc(line, codeDBFirstArg, "%s: o primeiro argumento é um banco (var db = Db.open:\"arquivo.db\"), mas recebeu %s", fn, typeName(a[0]))
 		}
 	}
-	if dbStrict {
-		failc(line, codeDBGlobalGone, "%s: sem o banco no 1º argumento (modo -db-strict): %s", fn, dbRecipe)
-	}
-	h := in.dbDefault
-	if h == nil {
-		fail(line, "%s: abra o banco antes: %s (um var db = Db.open não define o banco padrão do jeito antigo)", fn, dbRecipe)
-	}
-	if in.promOuter[h] {
-		fail(line, "'%s': há uma transação aberta (Db.begin) fora do promise; use o Db antes do begin ou depois do commit", fn)
-	}
-	return h, a
+	failc(line, codeDBGlobalGone, "%s: sem o banco no 1º argumento; o banco global foi removido (v0.13): %s", fn, dbRecipe)
+	return nil, nil
 }
 
 // sqlFor ajusta o SQL ao banco aberto: o "?" do djo vira $1, $2... no PostgreSQL.
@@ -524,26 +516,12 @@ func init() {
 	}
 }
 
-// legacyOpen: Db.open como instrução solta (resultado descartado) é o jeito antigo: o banco vira o padrão
-// da execução e a transação do padrão anterior é desfeita, como sempre foi. Com var db = Db.open:... (modo
-// novo) nada disso acontece.
+// legacyOpen: Db.open como instrução solta (resultado descartado) era o jeito antigo, que definia o banco padrão.
+// O banco global foi removido na v0.13: guarde o banco com var db = Db.open:... e passe-o às chamadas.
 func (in *Interp) legacyOpen(v any, line int) any {
-	h, ok := v.(*dbHandle)
-	if !ok {
+	if _, ok := v.(*dbHandle); !ok {
 		return v
 	}
-	if dbStrict {
-		failc(line, codeDBGlobalGone, "Db.open solto (modo -db-strict): guarde o banco, var db = Db.open:... e passe-o às chamadas (Db.query:db:sql)")
-	}
-	if prev := in.dbDefault; prev != nil {
-		if in.promOuter[prev] {
-			fail(line, "'Db.open': há uma transação aberta (Db.begin) fora do promise; use o Db antes do begin ou depois do commit")
-		}
-		if prev.tx != nil {
-			prev.tx.Rollback()
-			prev.tx = nil
-		}
-	}
-	in.dbDefault = h
+	failc(line, codeDBGlobalGone, "Db.open solto: o banco global foi removido (v0.13); guarde o banco, var db = Db.open:... e passe-o às chamadas (Db.query:db:sql)")
 	return nil
 }

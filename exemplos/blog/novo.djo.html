@@ -1,9 +1,9 @@
-{% abrir: %}
+{% var db = abrir: %}
 {% exigirLogin: %}
 {% if{ cond[Http.method: == "POST"] %}
   {% checarToken: %}
   {% var img = Http.upload:"imagem":"uploads" %}
-  {% Db.exec:"INSERT INTO posts (titulo, imagem, criado) VALUES (?, ?, ?)":[Http.form:"titulo", img, Time.now:] %}
+  {% Db.exec:db:"INSERT INTO posts (titulo, imagem, criado) VALUES (?, ?, ?)":[Http.form:"titulo", img, Time.now:] %}
   {% Http.redirect:"/" %}
 {% } %}
 {% include:"_topo.djo.html" %}

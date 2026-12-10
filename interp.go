@@ -119,7 +119,6 @@ type Interp struct {
 	wrote           int                 // bytes gravados por File.* nesta página (servidor)
 	steps, maxSteps int                 // maxSteps>0 limita a execução (servidor)
 	Echo            bool                // REPL: mostra o valor de expressões soltas
-	dbDefault       *dbHandle           // o banco padrão do jeito antigo (Db.open solto)
 	dbList          []*dbHandle         // todos os bancos abertos por esta execução
 	ask             *askConfig          // só enquanto o ask.djo é lido
 	boosters        map[string]*booster // boosters/ do projeto, pelo nome

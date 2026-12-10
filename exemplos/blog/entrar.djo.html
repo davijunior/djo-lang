@@ -1,13 +1,13 @@
-{% abrir: %}
+{% var db = abrir: %}
 {% var erro = nil %}
 {% if{ cond[Http.method: == "POST"] %}
   {% checarToken: %}
-  {% var u = Db.one:"SELECT * FROM usuarios WHERE nome = ?":[Http.form:"nome"] %}
+  {% var u = Db.one:db:"SELECT * FROM usuarios WHERE nome = ?":[Http.form:"nome"] %}
   {% if{ cond[u == nil] %}
     {# primeiro acesso: o primeiro usuário vira o dono #}
-    {% if{ cond[(Db.one:"SELECT COUNT(*) AS n FROM usuarios")["n"] == 0 and len:(Http.form:"senha") >= 6] %}
-      {% Db.exec:"INSERT INTO usuarios (nome, senha) VALUES (?, ?)":[Http.form:"nome", Hash.password:(Http.form:"senha")] %}
-      {% u = Db.one:"SELECT * FROM usuarios WHERE nome = ?":[Http.form:"nome"] %}
+    {% if{ cond[(Db.one:db:"SELECT COUNT(*) AS n FROM usuarios")["n"] == 0 and len:(Http.form:"senha") >= 6] %}
+      {% Db.exec:db:"INSERT INTO usuarios (nome, senha) VALUES (?, ?)":[Http.form:"nome", Hash.password:(Http.form:"senha")] %}
+      {% u = Db.one:db:"SELECT * FROM usuarios WHERE nome = ?":[Http.form:"nome"] %}
     {% } %}
   {% } %}
   {% if{ cond[u != nil and Hash.verify:(Http.form:"senha"):u["senha"]] %}

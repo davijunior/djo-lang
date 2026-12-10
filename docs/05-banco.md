@@ -5,15 +5,15 @@ servidor para instalar), e os servidores **PostgreSQL** e **MySQL/MariaDB**. As 
 nos três; muda só o argumento do `Db.open:`.
 
 ```
-Db.open:"site.db"
-Db.exec:"CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, titulo TEXT)"
-Db.exec:"INSERT INTO posts (titulo) VALUES (?)":[Http.form:"titulo"]
-var posts = Db.query:"SELECT * FROM posts ORDER BY id DESC LIMIT 10"
+var db = Db.open:"site.db"
+Db.exec:db:"CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, titulo TEXT)"
+Db.exec:db:"INSERT INTO posts (titulo) VALUES (?)":[Http.form:"titulo"]
+var posts = Db.query:db:"SELECT * FROM posts ORDER BY id DESC LIMIT 10"
 ```
 
-## Vários bancos: `var db = Db.open:...`
+## O banco é um valor: `var db = Db.open:...`
 
-`Db.open:` devolve o **banco** (um valor do tipo `Db`), e as chamadas o recebem como **primeiro argumento**:
+`Db.open:` devolve o **banco** (um valor do tipo `Db`), e todas as chamadas o recebem como **primeiro argumento**. Não existe banco "padrão": cada banco é um valor, e pode haver quantos você quiser:
 
 ```
 var db = Db.open:"site.db"
@@ -34,39 +34,62 @@ Db.commit:db
 - Primeiro argumento `nil` ou de tipo errado: `db_first_arg`, com a mensagem citando a função.
 - **Dentro de um `promise{}`** vale a regra de sempre, por banco: se há `Db.begin:db` aberto **fora** do promise, usar **esse** banco dentro dele é recusado (a conexão é do pai); os outros bancos podem ser usados. Um bloco que abre transação e falha tem a transação desfeita; o tudo-ou-nada é `begin`, escritas e `commit` **dentro do mesmo bloco** (ou tudo fora de promise).
 
-### O jeito antigo (sem o banco no 1º argumento)
+### O banco global foi removido (v0.13)
 
-`Db.open:"x.db"` **como instrução solta** (sem `var`) continua funcionando como sempre: define o banco **padrão** da execução, e `Db.query:sql`, `Db.begin:` etc. usam esse; um novo `Db.open:` solto troca o padrão e **desfaz** a transação do anterior. **Atenção:** `var db = Db.open:...` **não** define o banco padrão; misturar `var db = Db.open:...` com `Db.query:sql` (sem o banco) dá o erro *abra o banco antes*. Escolha um jeito por arquivo.
+Até a v0.12, `Db.open:"x.db"` **solto** (sem `var`) definia um banco padrão, e `Db.query:db:"SELECT..."` (o SQL no lugar do banco) o usava. **Isso saiu na v0.13**, para sempre: o banco global fazia dois bancos se sobrescreverem, e impedia o `async` e o `promise` de rodarem ao mesmo tempo com segurança. Hoje:
 
-O jeito antigo está **obsoleto** e será removido na v0.13. Para provar que um projeto não usa mais, rode com `-db-strict` (`djo serve -db-strict`, `djo spec -db-strict` ou `DJO_DB_STRICT=1`): `Db.query:sql` sem o banco e `Db.open:` solto viram o erro `db_global_removed`. **Só vale em `serve` e `spec`**: num script (`djo arquivo.djo`) nem a flag nem a variável têm efeito, então teste o projeto pelos specs.
+- `Db.open:"x.db"` solto, `Db.query:db:"SELECT..."`, `Db.exec:db:"..."`, `Db.one:`, `Db.page:` com o SQL no lugar do banco, e `Db.begin:`, `Db.commit:` e `Db.rollback:` sem o banco dão o erro **`db_global_removed`**, com a receita na mensagem.
+- Primeiro argumento `nil` ou de outro tipo (`Db.query:5:"..."`): `db_first_arg`.
+- `-db-strict` e `DJO_DB_STRICT` continuam aceitos para não quebrar scripts e CI, mas **não fazem mais nada**: o rigor é sempre ligado.
 
-Para achar os usos **sem executar nada** (páginas, templates, `core/`, boosters e `spec/`), rode `djo check`: ele acusa `db_open_global` (`Db.open:` solto) e `db_global_call` (`Db.query:"SELECT..."` com o SQL no lugar do banco, ou `Db.begin:`/`Db.commit:`/`Db.rollback:` sem argumento), com arquivo e linha. Só vê o que está escrito no código: um primeiro argumento que é uma variável com SQL (`Db.query:sql`) não dá para saber sem executar; para esses, use os specs com `-db-strict`.
+**Como migrar.** Ponha o `Db.open` numa função do `core/` que devolve o banco, e cada página, action ou job a chama uma vez e passa o valor adiante:
+
+```
+// core/banco.djo
+f abrir
+    var db = Db.open:"site.db"
+    Db.exec:db:"CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, titulo TEXT)"
+    return db
+
+f titulos
+    params[db]
+    return Db.query:db:"SELECT titulo FROM posts ORDER BY id"
+```
+
+```
+// pagina.djo
+var db = abrir:
+print titulos:db
+```
+
+Para achar o que falta migrar **sem executar nada** (páginas, templates, `core/`, boosters e `spec/`), rode `djo check`: ele acusa `db_open_global` (`Db.open:` solto) e `db_global_call` (`Db.query:db:"SELECT..."` com o SQL no lugar do banco, ou `Db.begin:`/`Db.commit:`/`Db.rollback:` sem argumento), com arquivo e linha. Só vê o que está escrito no código: um primeiro argumento que é uma variável com SQL (`Db.query:sql`) não dá para saber sem executar, e o `djo spec` o pega na execução. Uma função sua que passa a receber o banco como parâmetro (`autorizado:db`) também precisa ser conferida à mão: o `djo check` não confere o número de argumentos das suas funções.
 
 ## Funções
 
 | Chamada                        | Devolve |
 |--------------------------------|---------|
-| `Db.open:"arquivo.db"`         | nada; abre (ou cria) o banco SQLite |
-| `Db.open:"postgres://..."` / `"mysql://..."` | nada; conecta a um servidor (veja abaixo) |
-| `Db.exec:sql` ou `Db.exec:sql:[params]`  | mapa `{changes, last_id}` |
-| `Db.query:sql:[params]`        | lista de mapas, um por linha |
-| `Db.one:sql:[params]`          | o primeiro mapa, ou `nil` se não houver linha |
-| `Db.begin:` `Db.commit:` `Db.rollback:` | transação |
+| `Db.open:"arquivo.db"`         | o banco (um valor `Db`): abre ou cria o banco SQLite |
+| `Db.open:"postgres://..."` / `"mysql://..."` | o banco: conecta a um servidor (veja abaixo) |
+| `Db.exec:db:sql` ou `Db.exec:db:sql:[params]`  | mapa `{changes, last_id}` |
+| `Db.query:db:sql:[params]`     | lista de mapas, um por linha |
+| `Db.one:db:sql:[params]`       | o primeiro mapa, ou `nil` se não houver linha |
+| `Db.page:db:sql:[params]:{opções}` | uma página da consulta (veja Paginação) |
+| `Db.begin:db` `Db.commit:db` `Db.rollback:db` | transação deste banco |
 | `Db.kind:db` | o tipo do banco: `"sqlite"`, `"postgres"` ou `"mysql"` |
 | `Db.close:db` | fecha o banco (opcional) |
 
-Nesta tabela as chamadas estão no jeito antigo; no jeito novo o banco vai primeiro: `Db.query:db:sql:[params]`. `Db.open:` devolve o banco (`var db = ...`).
+O banco vai **sempre** em primeiro lugar. `var db = Db.open:...` guarda o valor.
 
 - Chame `Db.open:` no começo de cada página (é barato: a conexão é reaproveitada).
   O arquivo precisa terminar em `.db` ou `.sqlite` e ficar dentro da pasta do site.
-  Um `Db.open:` pode ser feito numa função do `core/`.
+  Um `Db.open:` pode ser feito numa função do `core/`, que devolve o banco.
 - As colunas viram chaves do mapa: `post["titulo"]`.
 
 ## PostgreSQL e MySQL
 
 ```
-Db.open:"postgres://app:${DB_SENHA}@localhost:5432/loja?sslmode=require"
-Db.open:"mysql://app:${DB_SENHA}@localhost:3306/loja?tls=true"
+var pg = Db.open:"postgres://app:${DB_SENHA}@localhost:5432/loja?sslmode=require"
+var my = Db.open:"mysql://app:${DB_SENHA}@localhost:3306/loja?tls=true"
 ```
 
 O endereço é `postgres://usuario:senha@servidor:porta/banco` (ou `postgresql://`) e `mysql://...`
@@ -75,16 +98,15 @@ O endereço é `postgres://usuario:senha@servidor:porta/banco` (ou `postgresql:/
 - **Senha fora do código.** `${NOME}` é trocado pelo valor da variável de ambiente `NOME` na hora de
   conectar. Se ela não existir, o erro diz qual. Dentro de um endereço, o valor é escapado, então uma
   senha com `@` ou `/` funciona. Se o texto inteiro é só `${NOME}`, a variável traz o endereço completo
-  (`Db.open:"${DATABASE_URL}"`; vale também no `Ask.db`). Se a variável não existe, o erro diz qual. Os erros nunca mostram a senha.
+  (`var db = Db.open:"${DATABASE_URL}"`; vale também no `Ask.db`). Se a variável não existe, o erro diz qual. Os erros nunca mostram a senha.
 - **Criptografia.** O PostgreSQL exige TLS por padrão (`sslmode=require`); num servidor local sem TLS use
   `?sslmode=disable`. No MySQL, `?tls=true` liga o TLS (`skip-verify` aceita certificado sem validar).
   Para um servidor em outra máquina, ligue sempre.
 - **Conexões.** Cada endereço tem um pool de até 10 conexões, reaproveitado entre as páginas. Uma
   transação usa uma conexão só até o `commit` ou o `rollback`. Os limites de 10 s por consulta e de 100
   mil linhas valem aqui também.
-- **A mesma `Db.open:` por página.** Pode ficar numa função do `core/`. Com `var db = Db.open:...` cada
-  banco é um valor próprio e nenhum sobrescreve o outro. Só no jeito antigo (`Db.open:` solta, sem `var`)
-  vale o último aberto.
+- **A mesma `Db.open:` por página.** Pode ficar numa função do `core/`. Cada banco é um valor próprio e
+  nenhum sobrescreve o outro.
 
 ## O que muda entre os bancos
 
@@ -97,7 +119,7 @@ O SQL é o de cada banco, então tipos, funções e a criação de tabelas mudam
   `RETURNING`:
 
 ```
-var r = Db.one:"INSERT INTO posts (titulo) VALUES (?) RETURNING id":[titulo]
+var r = Db.one:db:"INSERT INTO posts (titulo) VALUES (?) RETURNING id":[titulo]
 print r["id"]
 ```
 
@@ -112,7 +134,7 @@ print r["id"]
 Nunca monte o SQL juntando texto. Passe os valores numa lista, na ordem dos `?`:
 
 ```
-Db.query:"SELECT * FROM posts WHERE autor = ? AND nota > ?":[autor, 3]
+Db.query:db:"SELECT * FROM posts WHERE autor = ? AND nota > ?":[autor, 3]
 ```
 
 Isso protege contra SQL injection. Valores aceitos: `Int`, `Float`, `String`, `Bool` e `nil`
@@ -141,10 +163,10 @@ guarda (texto no SQLite): converta com `Date.parse:` e `DateTime.parse:`, que ac
 ## Transações
 
 ```
-Db.begin:
-Db.exec:"UPDATE contas SET saldo = saldo - ? WHERE id = ?":[10, 1]
-Db.exec:"UPDATE contas SET saldo = saldo + ? WHERE id = ?":[10, 2]
-Db.commit:
+Db.begin:db
+Db.exec:db:"UPDATE contas SET saldo = saldo - ? WHERE id = ?":[10, 1]
+Db.exec:db:"UPDATE contas SET saldo = saldo + ? WHERE id = ?":[10, 2]
+Db.commit:db
 ```
 
 Se a página terminar (ou der erro) sem `commit`, a transação é desfeita sozinha.
@@ -153,10 +175,10 @@ Se a página terminar (ou der erro) sem `commit`, a transação é desfeita sozi
 
 ```
 uniq promise{
-    Db.begin:
-    Db.exec:"UPDATE contas SET saldo = saldo - ? WHERE id = ?":[10, 1]
+    Db.begin:db
+    Db.exec:db:"UPDATE contas SET saldo = saldo - ? WHERE id = ?":[10, 1]
     reject:"limite":"acima do limite"
-    Db.commit:
+    Db.commit:db
 }error{
     [err]
     print "nada mudou: " + err["msg"]
@@ -170,7 +192,7 @@ Uma transação aberta **antes** do `promise` não é tocada, e o promise **não
 Para listas grandes, não traga tudo: `Db.page:` devolve uma página e diz se há mais.
 
 ```
-var r = Db.page:"SELECT id, titulo FROM posts WHERE autor = ? ORDER BY id DESC":[autor]
+var r = Db.page:db:"SELECT id, titulo FROM posts WHERE autor = ? ORDER BY id DESC":[autor]
 r["itens"]      // a lista de linhas desta página
 r["pagina"]     // 1, 2, 3...
 r["limite"]     // itens por página
@@ -182,7 +204,7 @@ Numa página do servidor, a página e o tamanho vêm da URL: `?pagina=2&limite=2
 o máximo é 100. Valor ausente, que não seja número ou fora da faixa **não dá erro**: volta para um valor
 seguro (um `?limite=100000` vira 100). Uma página além do fim devolve a lista vazia.
 
-Opções, no terceiro argumento: `Db.page:sql:[params]:{"limite": 10, "max": 50, "total": true}`.
+Opções, no terceiro argumento: `Db.page:db:sql:[params]:{"limite": 10, "max": 50, "total": true}`.
 
 | Opção       | O que faz |
 |-------------|-----------|
@@ -211,7 +233,8 @@ struct Post{
     titulo[String]
 
     f salvar
-        var r = Db.exec:"INSERT INTO posts (titulo) VALUES (?)":[self.titulo]
+        params[db]
+        var r = Db.exec:db:"INSERT INTO posts (titulo) VALUES (?)":[self.titulo]
         self.id = r["last_id"]
 }
 ```

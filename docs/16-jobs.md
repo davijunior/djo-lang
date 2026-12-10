@@ -15,7 +15,8 @@ velhas. O `Job.run` guarda um pedido numa **fila persistente** e responde na hor
 // core/emails.djo
 f enviar_boas_vindas
     params[args[Map]]
-    var u = Db.one:"SELECT nome, email FROM users WHERE id = ?":[args["usuario"]]
+    var db = Db.open:"site.db"
+    var u = Db.one:db:"SELECT nome, email FROM users WHERE id = ?":[args["usuario"]]
     Mail.send:{"to": u["email"], "subject": "Bem-vinda!", "text": "Olá, " + u["nome"]}
 ```
 

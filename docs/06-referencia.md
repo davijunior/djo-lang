@@ -157,7 +157,7 @@ Porta serial para sensores e placas. Veja [Hardware](08-iot.md).
 
 ## Db
 
-Veja [Banco de dados](05-banco.md). `var db = Db.open:...` devolve o banco, passado como 1º argumento (`Db.query:db:sql`); o jeito antigo (sem o banco) está obsoleto. `Db.page:` pagina uma consulta.
+Veja [Banco de dados](05-banco.md). `var db = Db.open:...` devolve o banco, passado como 1º argumento (`Db.query:db:sql`); o jeito antigo (sem o banco, o "banco global") foi removido na v0.13 e dá o erro `db_global_removed`. `Db.page:` pagina uma consulta.
 
 ## Page
 
@@ -380,7 +380,7 @@ No código: `nome.função:argumento`, por exemplo `markdown.render:texto`. Um b
 djo check [--json] [pasta]
 ```
 
-Lê o projeto inteiro **sem executar nada** e sai com `1` se achar erro. Confere o que o `djo build` confere (sintaxe de páginas, templates, `core/`, `spec/` e boosters; nomes repetidos de struct, interface, enum e variante; `const` e `enum` usados como nome de variável; rotas, `ask.djo` e `agenda.djo`) e mais o **jeito antigo do `Db`** (`db_open_global`, `db_global_call`), que sai na v0.13. Cada achado traz arquivo, linha e `code`; `--json` devolve a lista para ferramentas. Fica de fora o que o `.djoignore` lista, `dist/`, `_saida/`, `node_modules/` e os arquivos ocultos.
+Lê o projeto inteiro **sem executar nada** e sai com `1` se achar erro. Confere o que o `djo build` confere (sintaxe de páginas, templates, `core/`, `spec/` e boosters; nomes repetidos de struct, interface, enum e variante; `const` e `enum` usados como nome de variável; rotas, `ask.djo` e `agenda.djo`) e mais o **jeito antigo do `Db`** (`db_open_global`, `db_global_call`), que foi removido na v0.13: o `djo check` aponta o que falta migrar, antes de o erro `db_global_removed` aparecer na execução. Cada achado traz arquivo, linha e `code`; `--json` devolve a lista para ferramentas. Fica de fora o que o `.djoignore` lista, `dist/`, `_saida/`, `node_modules/` e os arquivos ocultos.
 
 ## Testes (`djo spec`)
 

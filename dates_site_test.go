@@ -17,21 +17,22 @@ const coreDatas = `struct Evento
     inicio[DateTime]
 
 f abrir
-    Db.open:"datas.db"
-    Db.exec:"CREATE TABLE IF NOT EXISTS eventos (id INTEGER PRIMARY KEY, nome TEXT, dia TEXT, inicio TEXT)"
+    var db = Db.open:"datas.db"
+    Db.exec:db:"CREATE TABLE IF NOT EXISTS eventos (id INTEGER PRIMARY KEY, nome TEXT, dia TEXT, inicio TEXT)"
+    return db
 
 action agendar
     "Agenda um evento"
     params[nome[String], dia[Date], inicio[DateTime]]
-    abrir:
-    Db.exec:"INSERT INTO eventos (nome, dia, inicio) VALUES (?, ?, ?)":[nome, dia, inicio]
+    var db = abrir:
+    Db.exec:db:"INSERT INTO eventos (nome, dia, inicio) VALUES (?, ?, ?)":[nome, dia, inicio]
     return Evento:nome:dia:inicio
 
 action do_dia
     "Eventos de um dia"
     params[dia[Date]]
-    abrir:
-    var r = Db.query:"SELECT nome, dia, inicio FROM eventos WHERE dia = ? ORDER BY inicio":[dia]
+    var db = abrir:
+    var r = Db.query:db:"SELECT nome, dia, inicio FROM eventos WHERE dia = ? ORDER BY inicio":[dia]
     var out = []
     for{ each[l in r]
         push:out:(Evento:(l["nome"]):(Date.parse:(l["dia"])):(DateTime.parse:(l["inicio"])))
@@ -41,8 +42,8 @@ action do_dia
 action entre
     "Eventos entre duas datas, o último dia incluído"
     params[de[Date], ate[Date]]
-    abrir:
-    var r = Db.query:"SELECT nome FROM eventos WHERE inicio >= ? AND inicio <= ? ORDER BY inicio":[DateTime.of:de, DateTime.end_of:ate]
+    var db = abrir:
+    var r = Db.query:db:"SELECT nome FROM eventos WHERE inicio >= ? AND inicio <= ? ORDER BY inicio":[DateTime.of:de, DateTime.end_of:ate]
     var nomes = []
     for{ each[l in r]
         push:nomes:(l["nome"])
@@ -59,9 +60,9 @@ Route.action:"/dia/{dia}":"do_dia"
 Route.action:"/entre":"entre"
 Route.get:"/eventos":{"agent": "p/lista.djo", "returns": ["Evento"]}
 `,
-		"p/lista.djo": `abrir:
+		"p/lista.djo": `var db = abrir:
 var l = []
-for{ each[r in Db.query:"SELECT * FROM eventos ORDER BY inicio"]
+for{ each[r in Db.query:db:"SELECT * FROM eventos ORDER BY inicio"]
     push:l:(Evento:(r["nome"]):(Date.parse:(r["dia"])):(DateTime.parse:(r["inicio"])))
 }
 Http.json:l`,

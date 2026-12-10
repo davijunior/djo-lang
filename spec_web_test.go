@@ -15,24 +15,25 @@ Route.action:"/tarefas":"criar"
 `
 
 const specSiteCore = `f abrir
-    Db.open:"app.db"
-    Db.exec:"CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL)"
+    var db = Db.open:"app.db"
+    Db.exec:db:"CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL)"
+    return db
 
 action criar
     "cria"
     params[titulo[String]]
-    abrir:
+    var db = abrir:
     if{ cond[len:titulo == 0]
         Http.status:400
         return {"erro": "vazio"}
     }
-    Db.exec:"INSERT INTO t (titulo) VALUES (?)":[titulo]
+    Db.exec:db:"INSERT INTO t (titulo) VALUES (?)":[titulo]
     Http.status:201
-    return Db.one:"SELECT id, titulo FROM t ORDER BY id DESC LIMIT 1"
+    return Db.one:db:"SELECT id, titulo FROM t ORDER BY id DESC LIMIT 1"
 `
 
-const specSiteLista = `abrir:
-Http.json:(Db.query:"SELECT id, titulo FROM t ORDER BY id")
+const specSiteLista = `var db = abrir:
+Http.json:(Db.query:db:"SELECT id, titulo FROM t ORDER BY id")
 `
 
 func specSiteFiles(spec string) map[string]string {
@@ -62,9 +63,9 @@ f it_o_banco_comeca_vazio_em_cada_spec
     Spec.post:"/tarefas":{"titulo": "x"}
 
 f it_o_spec_tambem_enxerga_o_mesmo_banco
-    Db.open:"app.db"
-    Db.exec:"CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL)"
-    Db.exec:"INSERT INTO t (titulo) VALUES ('de dentro')"
+    var db = Db.open:"app.db"
+    Db.exec:db:"CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL)"
+    Db.exec:db:"INSERT INTO t (titulo) VALUES ('de dentro')"
     var l = Spec.get:"/tarefas"
     expect.json:l:"0.titulo":"de dentro"
 

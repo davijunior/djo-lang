@@ -1,7 +1,7 @@
-{% abrir: %}
+{% var db = abrir: %}
 {% include:"_topo.djo.html" %}
 <h1>Posts</h1>
-{% var posts = Db.query:"SELECT * FROM posts ORDER BY id DESC LIMIT 20" %}
+{% var posts = Db.query:db:"SELECT * FROM posts ORDER BY id DESC LIMIT 20" %}
 {% for{ each[p in posts] %}
   <article>
     <h2>{{ p["titulo"] }}</h2>
