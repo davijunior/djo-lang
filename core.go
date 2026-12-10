@@ -6,11 +6,45 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 )
 
 // A pasta core/ do projeto guarda as structs e funções do sistema (o "core do
 // sistema", diferente do core da linguagem). Tudo que está nela vale em todas
 // as páginas, sem require nem include. Ela só declara: código solto é erro.
+
+// coreList guarda a lista de arquivos do core/ por pasta, para não varrer o disco a cada requisição quando
+// progRecheck está ligado (a lista é relida de tempos em tempos, então arquivo novo ou apagado vale em até esse tempo).
+type coreList struct {
+	files []string
+	at    time.Time
+}
+
+var coreLists sync.Map // pasta do core -> *coreList
+
+// coreFiles lista os .djo do core/ (subpastas incluídas) em ordem alfabética do caminho.
+func coreFiles(dir string) []string {
+	if progRecheck > 0 {
+		if v, ok := coreLists.Load(dir); ok {
+			if l := v.(*coreList); time.Since(l.at) < progRecheck {
+				return l.files
+			}
+		}
+	}
+	var files []string
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() && strings.HasSuffix(p, ".djo") {
+			files = append(files, p)
+		}
+		return nil
+	})
+	sort.Strings(files)
+	if progRecheck > 0 {
+		coreLists.Store(dir, &coreList{files: files, at: time.Now()})
+	}
+	return files
+}
 
 // loadCore registra as declarações de root/core/**/*.djo no interpretador.
 func (in *Interp) loadCore(root string) error {
@@ -21,15 +55,7 @@ func (in *Interp) loadCore(root string) error {
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		return nil // projeto sem core
 	}
-	var files []string
-	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() && strings.HasSuffix(p, ".djo") {
-			files = append(files, p)
-		}
-		return nil
-	})
-	sort.Strings(files)
-	for _, f := range files {
+	for _, f := range coreFiles(dir) {
 		prog, err := loadProgram(f)
 		if err != nil {
 			return coreError(root, f, err)

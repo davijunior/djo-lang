@@ -481,6 +481,9 @@ func serveCmd(args []string) int {
 	if fs.NArg() > 0 {
 		dir = fs.Arg(0)
 	}
+	if !*dev { // produção: um arquivo editado vale em até 1 s, e a requisição não confere o disco arquivo por arquivo
+		progRecheck = progRecheckServe
+	}
 	srv, err := NewServer(dir, *dev)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

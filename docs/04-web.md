@@ -490,7 +490,7 @@ meusite/
   index.djo.html    <- usa Post direto
 ```
 
-- Todo `.djo` dentro de `core/` (inclusive subpastas) é carregado antes de cada página.
+- Todo `.djo` dentro de `core/` (inclusive subpastas) é carregado antes de cada página, action ou job (arquivos estáticos, 404 e o manifesto não carregam o `core/`). O parse fica em cache e só é refeito quando o arquivo muda. Com `djo serve -dev` cada requisição confere o disco, então uma edição vale na hora; **sem `-dev`** o servidor confere os arquivos e a lista do `core/` no máximo a cada **1 segundo**, e uma edição, um arquivo novo ou um apagado vale em até esse tempo (uma requisição com 200 arquivos no `core/` custa cerca de 0,3 ms de carga).
 - O core **só declara** `struct`, `interface`, `f` e `const`. Código solto é erro, com o nome do arquivo.
 - Não é servido como página (`/core/...` dá 404).
 
