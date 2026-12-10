@@ -316,3 +316,13 @@ f it_script_mount_traz_os_componentes
 
 f it_script_mount_templates_aninhados_guardam_os_nos_depois_do_walk
     expect.include:(js:"Dom.mount:\"#app\"\n"):"return { nodes: [...frag.childNodes], ctx: sub, vars };"
+
+f it_script_mount_componentes_props_declaradas_e_eventos
+    var fonte = "Dom.mount:\"#app\"\n"
+    expect.include:(js:fonte):"const parseProps ="
+    expect.include:(js:fonte):"data-props"
+    expect.include:(js:fonte):"prop desconhecida em <"
+    expect.include:(js:fonte):"prop obrigatória ausente em <"
+    expect.include:(js:fonte):"const onAttr ="
+    expect.include:(js:fonte):"new CustomEvent("
+    expect.include:(js:fonte):"emit só vale dentro de um componente"
