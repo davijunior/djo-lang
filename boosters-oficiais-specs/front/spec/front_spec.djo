@@ -326,3 +326,8 @@ f it_script_mount_componentes_props_declaradas_e_eventos
     expect.include:(js:fonte):"const onAttr ="
     expect.include:(js:fonte):"new CustomEvent("
     expect.include:(js:fonte):"emit só vale dentro de um componente"
+
+f it_script_mount_slots_com_nome
+    var fonte = "Dom.mount:\"#app\"\n"
+    expect.include:(js:fonte):"sl.getAttribute('name')"
+    expect.include:(js:fonte):"k.getAttribute('slot')"
