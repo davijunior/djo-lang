@@ -491,8 +491,27 @@ meusite/
 ```
 
 - Todo `.djo` dentro de `core/` (inclusive subpastas) é carregado antes de cada página.
-- O core **só declara** `struct`, `interface` e `f`. Código solto é erro, com o nome do arquivo.
+- O core **só declara** `struct`, `interface`, `f` e `const`. Código solto é erro, com o nome do arquivo.
 - Não é servido como página (`/core/...` dá 404).
+
+**Convenção: um arquivo por struct.** Dê ao arquivo o nome da struct (`core/pessoa.djo` com `struct Pessoa`), ponha o comportamento nos **métodos** dela e deixe a `f` solta só para o que não pertence a nenhuma struct. Para organizar um sistema grande, use subpastas (`core/posts/post.djo`, `core/posts/autor.djo`): elas só agrupam, não criam um espaço de nomes.
+
+```
+core/
+  pessoa.djo        <- struct Pessoa{ f falar ... }
+  outra.djo         <- struct Outra{ f falar ... }   (outro "falar", sem conflito)
+```
+
+```
+var p = Pessoa:
+var o = Outra:
+print p.falar:"ola"
+print o.falar:"hello"
+```
+
+Isso funciona porque o nome de um método só precisa ser único **dentro da struct**, e o nome da struct é único no projeto (repetir é o erro `type_duplicate`). Uma struct pode guardar o que as suas funções usam, como o banco (`db[Db]`), em vez de passá-lo a cada chamada; lembre que um banco só vale na execução que o abriu, então crie o objeto em cada página, action ou job.
+
+**Cuidado com as `f` soltas repetidas.** Os arquivos do `core/` são carregados em ordem alfabética do caminho, e se duas `f` soltas têm o mesmo nome, **vale a última, sem aviso** (o mesmo acontece com duas no mesmo arquivo, e com uma `f` de página que repete uma do `core/`). O resultado depende do nome do arquivo. Por isso: nomes de `f` soltas únicos no projeto, e o comportamento nas structs.
 
 Não confunda com o **core da linguagem**: `Json`, `Http`, `Time`, `Db`, `Session` e `Hash`, que já vêm prontos.
 
