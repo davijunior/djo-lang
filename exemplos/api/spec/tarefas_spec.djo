@@ -9,8 +9,8 @@
 var token = "token-de-teste"
 
 f antes
-    abrir:
-    Db.exec:"INSERT INTO tokens (hash) VALUES (?)":[Hash.sha256:token]
+    var db = abrir:
+    Db.exec:db:"INSERT INTO tokens (hash) VALUES (?)":[Hash.sha256:token]
 
 f autenticado
     return {"Authorization": "Bearer " + token}

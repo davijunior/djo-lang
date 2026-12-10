@@ -165,28 +165,9 @@ print (Db.one:b:"SELECT v FROM c")["v"]
 	}
 }
 
-func TestDbHandleCompatibilidadeAntigoENovo(t *testing.T) {
-	// instrução solta: banco padrão, e a transação do padrão anterior é desfeita (como sempre foi)
-	out, err := runHandle(t, `Db.open:"a.db"
-Db.exec:"CREATE TABLE IF NOT EXISTS c(id INTEGER, v INTEGER)"
-Db.exec:"INSERT INTO c VALUES (1, 100)"
-Db.begin:
-Db.exec:"UPDATE c SET v = 5"
-Db.open:"b.db"
-Db.exec:"CREATE TABLE IF NOT EXISTS c(id INTEGER, v INTEGER)"
-Db.open:"a.db"
-print (Db.one:"SELECT v FROM c")["v"]
-`)
-	if err != nil || out != "100\n" {
-		t.Fatalf("%q %v", out, err)
-	}
-	// var db = Db.open NÃO define o padrão: o jeito antigo dá o erro com a receita
-	_, err = runHandle(t, "var db = Db.open:\"a.db\"\nDb.query:\"SELECT 1\"\n")
-	if err == nil || !strings.Contains(err.Error(), "não define o banco padrão") || !strings.Contains(err.Error(), "var db = Db.open") {
-		t.Fatalf("%v", err)
-	}
-	// e abrir b com var não mexe na transação de a
-	out, err = runHandle(t, hSetup+`Db.begin:a
+func TestDbHandleVarNaoMexeNaTransacaoDeOutro(t *testing.T) {
+	// abrir c com var não mexe na transação de a
+	out, err := runHandle(t, hSetup+`Db.begin:a
 Db.exec:a:"UPDATE c SET v = 1"
 var c = Db.open:"c.db"
 Db.commit:a
@@ -195,15 +176,17 @@ print (Db.one:a:"SELECT v FROM c")["v"]
 	if err != nil || out != "1\n" {
 		t.Fatalf("%q %v", out, err)
 	}
-	// Db.open solto não imprime nada no REPL e não devolve handle
+	// var db = Db.open não imprime nada no REPL; o Db.open solto é erro (o banco global foi removido)
 	var buf bytes.Buffer
 	in := NewInterp(&buf)
 	in.Echo = true
 	in.dbRoot = t.TempDir()
-	prog, _ := Parse("Db.open:\"x.db\"\n")
+	prog, _ := Parse("var d = Db.open:\"x.db\"\n")
 	if err := in.Run(prog); err != nil || buf.Len() != 0 {
 		t.Fatalf("%q %v", buf.String(), err)
 	}
+	prog, _ = Parse("Db.open:\"y.db\"\n")
+	wantCode(t, in.Run(prog), "db_global_removed")
 }
 
 func TestDbHandleErrosDoPrimeiroArgumento(t *testing.T) {
@@ -241,19 +224,27 @@ func TestDbHandleDeOutraExecucao(t *testing.T) {
 	}
 }
 
-func TestDbHandleModoEstrito(t *testing.T) {
-	dbStrict = true
-	defer func() { dbStrict = false }()
+// O banco global foi removido na v0.13: Db.open solto e Db.query:"sql" sem banco são sempre erro.
+func TestDbGlobalRemovido(t *testing.T) {
 	_, err := runHandle(t, "Db.open:\"a.db\"\n")
 	wantCode(t, err, "db_global_removed")
-	_, err = runHandle(t, "var d = Db.open:\"a.db\"\nDb.query:\"SELECT 1\"\n")
-	wantCode(t, err, "db_global_removed")
-	if !strings.Contains(err.Error(), "-db-strict") || !strings.Contains(err.Error(), "var db = Db.open") {
+	if !strings.Contains(err.Error(), "var db = Db.open") {
 		t.Fatalf("%v", err)
+	}
+	for _, src := range []string{
+		"var d = Db.open:\"a.db\"\nDb.query:\"SELECT 1\"\n",
+		"var d = Db.open:\"a.db\"\nDb.exec:\"CREATE TABLE t (id INTEGER)\"\n",
+		"var d = Db.open:\"a.db\"\nDb.one:\"SELECT 1\"\n",
+		"var d = Db.open:\"a.db\"\nDb.begin:\n",
+		"var d = Db.open:\"a.db\"\nDb.commit:\n",
+		"var d = Db.open:\"a.db\"\nDb.rollback:\n",
+	} {
+		_, err = runHandle(t, src)
+		wantCode(t, err, "db_global_removed")
 	}
 	out, err := runHandle(t, "var d = Db.open:\"a.db\"\nprint len:(Db.query:d:\"SELECT 1 AS x\")\n")
 	if err != nil || out != "1\n" {
-		t.Fatalf("o jeito novo não pode errar no estrito: %q %v", out, err)
+		t.Fatalf("o jeito novo tem de funcionar: %q %v", out, err)
 	}
 }
 

@@ -1,11 +1,11 @@
 // Devolve as Tarefa inteiras: o ?campos= recorta, e o ?tabela devolve CSV.
-if{ cond[not (autorizado:)]
+var db = abrir:
+if{ cond[not (autorizado:db)]
     Http.json:(recusar:):401
     return
 }
-abrir:
 // ?pagina= e ?limite= (20 por página, no máximo 100). O Link rel="next" e o X-Total-Count dizem o resto.
-var pagina = Db.page:"SELECT * FROM tarefas ORDER BY id":[]:{"total": true}
+var pagina = Db.page:db:"SELECT * FROM tarefas ORDER BY id":[]:{"total": true}
 Page.headers:pagina
 var lista = []
 for{ each[linha in pagina["itens"]]

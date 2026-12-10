@@ -17,7 +17,7 @@ import (
 //
 // Lê o projeto inteiro sem executá-lo e acusa o que o djo build acusa (sintaxe, core/, boosters, rotas,
 // ask, agenda) mais o que só dá para ver no código: o jeito antigo do Db (o banco padrão da execução),
-// que sai na v0.13. Sai com 1 se achar algum erro.
+// que foi removido na v0.13. Sai com 1 se achar algum erro.
 
 // Finding é um problema achado pelo djo check.
 type Finding struct {
@@ -225,7 +225,7 @@ func dedupFindings(in []Finding) []Finding {
 
 const dbOldRecipe = "abra o banco com var db = Db.open:\"arquivo.db\" e passe-o como 1º argumento: Db.query:db:\"SELECT ...\""
 
-// lintOldDb acusa o jeito antigo do Db (sai na v0.13): Db.open solto, que define o banco padrão, e as
+// lintOldDb acusa o jeito antigo do Db (removido na v0.13): Db.open solto, que define o banco padrão, e as
 // chamadas sem o banco no 1º argumento (com o SQL literal ou sem argumento nenhum).
 func lintOldDb(file string, toks []Token) []Finding {
 	var out []Finding
@@ -244,17 +244,17 @@ func lintOldDb(file string, toks []Token) []Finding {
 		case "open":
 			if t.First {
 				out = append(out, Finding{File: file, Line: t.Line, Level: "erro", Code: codeCheckDbOpen,
-					Msg: "Db.open solto define o banco padrão (jeito antigo, sai na v0.13): " + dbOldRecipe})
+					Msg: "Db.open solto: o banco global foi removido (v0.13): " + dbOldRecipe})
 			}
 		case "query", "exec", "one", "page":
 			if next.Kind == STRING || next.Kind == TEMPLATE {
 				out = append(out, Finding{File: file, Line: t.Line, Level: "erro", Code: codeCheckDbCall,
-					Msg: "Db." + fn + " sem o banco no 1º argumento (jeito antigo, sai na v0.13): " + dbOldRecipe})
+					Msg: "Db." + fn + " sem o banco no 1º argumento: o banco global foi removido (v0.13): " + dbOldRecipe})
 			}
 		case "begin", "commit", "rollback":
 			if noArg {
 				out = append(out, Finding{File: file, Line: t.Line, Level: "erro", Code: codeCheckDbCall,
-					Msg: "Db." + fn + " sem o banco (jeito antigo, sai na v0.13): passe o banco, Db." + fn + ":db"})
+					Msg: "Db." + fn + " sem o banco: o banco global foi removido (v0.13); passe o banco, Db." + fn + ":db"})
 			}
 		}
 	}

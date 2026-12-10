@@ -47,15 +47,15 @@ f registrar_tentativa
 
 // Db.begin dentro do promise: se falhar, a transação é desfeita
 f transferir
-    params[de, para, valor]
+    params[db, de, para, valor]
     return uniq promise{
-        Db.begin:
-        Db.exec:"UPDATE contas SET saldo = saldo - ? WHERE id = ?":[valor, de]
+        Db.begin:db
+        Db.exec:db:"UPDATE contas SET saldo = saldo - ? WHERE id = ?":[valor, de]
         if
             cond[valor > 100]
             reject:"limite":"acima do limite":{"limite": 100}
-        Db.exec:"UPDATE contas SET saldo = saldo + ? WHERE id = ?":[valor, para]
-        Db.commit:
+        Db.exec:db:"UPDATE contas SET saldo = saldo + ? WHERE id = ?":[valor, para]
+        Db.commit:db
     }success{
         return "transferido"
     }error{

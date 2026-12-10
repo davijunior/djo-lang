@@ -42,7 +42,7 @@ nos cabeçalhos:
 Route.get:"/tarefas":{"agent": "agentes/tarefas.djo", "returns": ["Tarefa"], "page": true}
 ```
 ```
-var r = Db.page:"SELECT * FROM tarefas ORDER BY id":[]:{"total": true}
+var r = Db.page:db:"SELECT * FROM tarefas ORDER BY id":[]:{"total": true}
 Page.headers:r
 Http.json:r["itens"]
 ```
@@ -64,16 +64,17 @@ no banco, então quem lê o banco não consegue usar a API:
 
 ```
 f autorizado
+    params[db]
     var token = Http.bearer:
     if{ cond[token == nil] return false }
-    abrir:
-    return Db.one:"SELECT 1 AS ok FROM tokens WHERE hash = ?":[Hash.sha256:token] != nil
+    return Db.one:db:"SELECT 1 AS ok FROM tokens WHERE hash = ?":[Hash.sha256:token] != nil
 ```
 
 Cada action e cada leitura começam recusando quem não está autorizado:
 
 ```
-if{ cond[not (autorizado:)]
+var db = abrir:
+if{ cond[not (autorizado:db)]
     Http.status:401
     Http.setheader:"WWW-Authenticate":"Bearer"
     return {"erro": "envie o cabeçalho Authorization: Bearer SEU_TOKEN"}

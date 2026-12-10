@@ -350,8 +350,8 @@ erro (linha 3): divisão por zero
 | `code` | Quando |
 |---|---|
 | `sql_nil_literal` | `nil` escrito no texto do SQL (em SQL é `null`) |
-| `db_first_arg` | o primeiro argumento de `Db.query` e afins não é um banco (texto fora do modo antigo, nil ou outro tipo) |
-| `db_global_removed` | `Db` sem banco no 1º argumento, ou `Db.open` solto, no modo `-db-strict` (o banco global sai de vez na v0.13): use `var db = Db.open:...` |
+| `db_first_arg` | o primeiro argumento de `Db.query` e afins é `nil` ou de um tipo que não é banco |
+| `db_global_removed` | o banco global foi removido (v0.13): `Db.open` solto, ou `Db.query:"SELECT..."` e afins com o SQL (ou nada) no lugar do banco; use `var db = Db.open:...` e passe o banco |
 | `db_stale` | valor de banco usado em outra execução da que o abriu |
 | `db_closed` | valor de banco usado depois de `Db.close` |
 | `db_same_file` | abrir um segundo banco do mesmo arquivo SQLite enquanto o primeiro tem uma transação aberta |

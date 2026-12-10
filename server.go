@@ -440,7 +440,7 @@ func serveCmd(args []string) int {
 	jobsHTTP := fs.Int("jobs-http", jobHTTPCalls, "máximo de chamadas Http por execução de job, de 1 a 200 (também DJO_JOBS_HTTP; as páginas têm limite próprio)")
 	asyncN := fs.Int("async-max", 1, "quantos promise/async rodam ao mesmo tempo por página ou job, de 1 a 32 (1 = em sequência; também DJO_ASYNC_MAX)")
 	noRouteCache := fs.Bool("no-route-cache", false, "desliga o \"cache\" das rotas: toda requisição roda a página (também DJO_ROUTE_CACHE=off)")
-	strict := fs.Bool("db-strict", false, "o Db sem banco no 1º argumento (jeito antigo) vira erro (também DJO_DB_STRICT=1)")
+	_ = fs.Bool("db-strict", false, "obsoleto: o banco global foi removido na v0.13 e o Db sem banco no 1º argumento é sempre erro")
 	logFormat := fs.String("log-format", "", "formato do log: text (padrão) ou json, uma linha por requisição (também DJO_LOG_FORMAT)")
 	logIP := fs.String("log-ip", "", "IP no log: trunc (padrão: zera o último byte), full ou off (também DJO_LOG_IP)")
 	trusted := fs.String("trusted-proxy", "", "proxies confiáveis para X-Forwarded-Proto: IPs/CIDRs separados por vírgula, ou none (padrão: loopback; também DJO_TRUSTED_PROXY)")
@@ -472,7 +472,6 @@ func serveCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	dbStrict = *strict || os.Getenv("DJO_DB_STRICT") == "1"
 	lf, li, err := logConfig(*logFormat, *logIP)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

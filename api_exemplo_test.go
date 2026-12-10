@@ -37,7 +37,7 @@ func TestExemploAPI(t *testing.T) {
 	files := exemploSite(t, "exemplos/api")
 	// só no teste: uma rota que grava o token "segredo" (no exemplo de verdade, é o criar_token.djo)
 	files["rotas.djo"] += "Route.post:\"/_token\":\"p/token.djo\"\n"
-	files["p/token.djo"] = "abrir:\nDb.exec:\"INSERT OR IGNORE INTO tokens (hash) VALUES (?)\":[Hash.sha256:\"segredo\"]\nprint \"ok\""
+	files["p/token.djo"] = "var db = abrir:\nDb.exec:db:\"INSERT OR IGNORE INTO tokens (hash) VALUES (?)\":[Hash.sha256:\"segredo\"]\nprint \"ok\""
 	ts := site(t, files)
 
 	do := func(method, p, body, token string) (int, string, http.Header) {

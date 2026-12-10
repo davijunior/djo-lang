@@ -10,15 +10,16 @@ import (
 )
 
 const corePaginas = `f abrir
-    Db.open:"p.db"
-    Db.exec:"CREATE TABLE IF NOT EXISTS itens (id INTEGER PRIMARY KEY, nome TEXT)"
-    if{ cond[(Db.one:"SELECT COUNT(*) AS n FROM itens")["n"] == 0]
-        Db.begin:
+    var db = Db.open:"p.db"
+    Db.exec:db:"CREATE TABLE IF NOT EXISTS itens (id INTEGER PRIMARY KEY, nome TEXT)"
+    if{ cond[(Db.one:db:"SELECT COUNT(*) AS n FROM itens")["n"] == 0]
+        Db.begin:db
         for{ each[i in range:1:46]
-            Db.exec:"INSERT INTO itens (nome) VALUES (?)":["item " + str:i]
+            Db.exec:db:"INSERT INTO itens (nome) VALUES (?)":["item " + str:i]
         }
-        Db.commit:
+        Db.commit:db
     }
+    return db
 `
 
 func paginasSite(t *testing.T) func(p string) (int, string, http.Header) {
@@ -30,17 +31,17 @@ Route.get:"/lido":{"agent": "p/lido.djo"}
 Route.get:"/busca":{"agent": "p/busca.djo"}
 `,
 		"core/t.djo": "struct Item\n    id[Int]\n    nome[String]\n",
-		"p/itens.djo": `abrir:
-var r = Db.page:"SELECT id, nome FROM itens ORDER BY id"
+		"p/itens.djo": `var db = abrir:
+var r = Db.page:db:"SELECT id, nome FROM itens ORDER BY id"
 Page.headers:r
 Http.json:r["itens"]`,
-		"p/total.djo": `abrir:
-var r = Db.page:"SELECT id FROM itens ORDER BY id":[]:{"limite": 10, "total": true}
+		"p/total.djo": `var db = abrir:
+var r = Db.page:db:"SELECT id FROM itens ORDER BY id":[]:{"limite": 10, "total": true}
 Page.headers:r
 Http.json:{"pagina": r["pagina"], "paginas": r["paginas"], "total": r["total"], "proxima": r["proxima"], "anterior": r["anterior"], "n": len:r["itens"]}`,
 		"p/lido.djo": `Http.json:(Page.read:5:50)`,
-		"p/busca.djo": `abrir:
-var r = Db.page:"SELECT id FROM itens WHERE nome LIKE ? ORDER BY id DESC":["%1%"]:{"limite": 3, "total": true}
+		"p/busca.djo": `var db = abrir:
+var r = Db.page:db:"SELECT id FROM itens WHERE nome LIKE ? ORDER BY id DESC":["%1%"]:{"limite": 3, "total": true}
 Http.json:{"ids": r["itens"], "total": r["total"]}`,
 	})
 	return func(p string) (int, string, http.Header) {
