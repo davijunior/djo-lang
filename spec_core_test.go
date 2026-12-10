@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // specProject monta um projeto numa pasta temporária, com o booster expect instalado.
@@ -462,5 +463,25 @@ func TestSpecBoosterExpectEmpacotaEDeclaraPermissao(t *testing.T) {
 	out.Reset()
 	if code := boosterList(root, &out, &errw); code != 0 || !strings.Contains(out.String(), "expect") || !strings.Contains(out.String(), "Spec") {
 		t.Errorf("list: %d %q", code, out.String())
+	}
+}
+
+// O djo spec ignora o -async-max/DJO_ASYNC_MAX (o startConc recusa quando há spec): os promise rodam em sequência,
+// e 3 x 300 ms leva pelo menos 900 ms.
+func TestSpecIgnoraAsyncMax(t *testing.T) {
+	prev := asyncMax
+	asyncMax = 4
+	t.Cleanup(func() { asyncMax = prev })
+	root := specProject(t, map[string]string{
+		"core/m.djo":      "f espera\n    params[n]\n    Time.sleep:300\n    return n\n",
+		"spec/m_spec.djo": "f it_async\n    var a = async:espera:1\n    var b = async:espera:2\n    var c = async:espera:3\n    expect.eq:(a + b + c):6\n",
+	})
+	start := time.Now()
+	code, out, errw := runSpec(t, root)
+	if code != 0 {
+		t.Fatalf("código %d: %s %s", code, out, errw)
+	}
+	if d := time.Since(start); d < 850*time.Millisecond {
+		t.Errorf("os promise rodaram em paralelo no spec (%v)", d)
 	}
 }
