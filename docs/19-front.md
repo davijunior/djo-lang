@@ -282,7 +282,16 @@ Um componente é um `<template data-component="nome-com-hifen">`. O nome precisa
 - O conteúdo do `<slot>` enxerga o escopo de quem usa o componente.
 - A tag fica na página com `display: contents`, então o elemento de dentro (`<li>`, `<p>`) é que aparece. Para estilizar, use o elemento de dentro ou a própria tag. `data-show`, `data-class` e atributos com `{{ }}` na própria tag não são aplicados.
 - O componente pode ser usado dentro de `data-for`, `data-if` e `data-route`, e até dentro dele mesmo (árvores).
-- Ainda não há slots com nome.
+- **Slots com nome:** `<slot name="titulo">` recebe os filhos com `slot="titulo"`; o `<slot>` sem nome recebe o resto. O que estiver dentro do `<slot>` no componente é o conteúdo reserva, usado quando nada é passado. Filho com `slot` que o componente não tem é descartado.
+
+```html
+<template data-component="cartao-x">
+  <header><slot name="titulo">sem título</slot></header>
+  <slot></slot>
+  <footer><slot name="acoes"></slot></footer>
+</template>
+<cartao-x><h2 slot="titulo">Oi</h2>Corpo<button slot="acoes">Ok</button></cartao-x>
+```
 
 ### Rotas: `Router`
 
