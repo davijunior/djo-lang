@@ -238,6 +238,98 @@ O que **não** é checado: o tipo dos campos e dos parâmetros (`p.titulo = 10` 
 
 Dados salvos com `State.persist` voltam como mapas simples. Para recuperar as instâncias (e os métodos), passe a struct: `State.persist:"tarefas":"store":Tarefa`. Structs incluídas dentro de outra não são reconstruídas nesse caminho.
 
+### Componentes
+
+Um componente é um `<template data-component="nome-com-hifen">`. O nome precisa ter hífen, como nos custom elements, e é usado como uma tag. As props chegam como texto (`titulo="Oi"`) ou como expressão (`data-prop-NOME="expressão"`), e `<slot>` recebe o que foi escrito dentro da tag.
+
+```html
+<template data-component="tarefa-item" data-props="tarefa">
+  <li data-class="feita: tarefa.feita">
+    <input type="checkbox" data-checked="tarefa.feita" data-on-change="marcar(tarefa.id)">
+    {{tarefa.titulo}}
+    <button data-on-click="emit('remover', tarefa.id)">x</button>
+  </li>
+</template>
+
+<template data-component="aviso-caixa" data-props="tom = 'info', fechavel = false">
+  <p class="aviso {{tom}}"><slot></slot></p>
+</template>
+
+<template data-for="t in tarefas" data-key="t.id">
+  <tarefa-item data-prop-tarefa="t" data-on-remover="remover(t.id)"></tarefa-item>
+</template>
+<aviso-caixa tom="alerta">Nada por aqui, {{nome}}.</aviso-caixa>
+```
+
+**Props**
+
+- `data-props="a, b = 10, c = 'x'"` declara as props. Quem tem `= valor` é opcional, e o valor padrão é uma expressão (pode usar states e props anteriores). Quem não tem é obrigatória.
+- Com a declaração, `nome="texto"` vira prop. O texto aceita `{{expr}}` e se atualiza sozinho. Sem a declaração só `data-prop-NOME` funciona.
+- Prop desconhecida (`data-prop-zzz` que o componente não declara) e prop obrigatória ausente geram um aviso no console.
+- Se a expressão de uma prop resulta em `undefined`, vale o padrão.
+- Quando o valor de uma prop muda, o componente se atualiza sozinho.
+
+**Eventos: `emit`**
+
+- Dentro do componente, `data-on-click="emit('remover', valor)"` dispara o evento `remover` na tag do componente, com `valor` em `ev.detail`.
+- Quem usa o componente ouve com `data-on-remover="remover(t.id)"`. A expressão é avaliada no escopo de quem usa, então enxerga as variáveis do `data-for`. O evento chega como último argumento, como em qualquer handler (`ev.detail` tem o valor).
+- Eventos nativos também funcionam na tag: `data-on-click="..."`.
+- `emit` fora de um componente dá erro.
+
+**Escopo e aparência**
+
+- Dentro do componente valem as props e os states globais, mas **não** as variáveis do `data-for` de quem o usa (passe-as como prop). Os handlers (`data-on-*`) vêm do mesmo mapa do `Dom.mount`.
+- O conteúdo do `<slot>` enxerga o escopo de quem usa o componente.
+- A tag fica na página com `display: contents`, então o elemento de dentro (`<li>`, `<p>`) é que aparece. Para estilizar, use o elemento de dentro ou a própria tag. `data-show`, `data-class` e atributos com `{{ }}` na própria tag não são aplicados.
+- O componente pode ser usado dentro de `data-for`, `data-if` e `data-route`, e até dentro dele mesmo (árvores).
+- Ainda não há slots com nome.
+
+### Rotas: `Router`
+
+Roteador por hash (`index.html#/user/7?aba=x`): não precisa de nada no servidor, e os links são `<a href="#/user/7">` comuns.
+
+```djo
+f ver_usuario
+    params[p]
+    print `usuario {p["id"]}`
+
+f entrar
+    params[caminho, p]
+    if{
+        cond[caminho == "/admin" and logado == false]
+        return "/login"
+    }
+    return true
+
+Router.add:"/user/:id":ver_usuario
+Router.add:"/":nil
+Router.add:"/login":nil
+Router.add:"/admin":nil
+Router.notfound:sumiu
+Router.guard:entrar
+Dom.mount:"#app"
+Router.start:
+```
+
+| Chamada | O que faz |
+|---|---|
+| `Router.add:padrão:f` | registra a rota; `f` recebe o map dos parâmetros (ou `nil`). `:id` captura um trecho, `*` o resto. A primeira que casar vale. |
+| `Router.notfound:f` | roda quando nenhuma rota casa; recebe o caminho |
+| `Router.guard:f` | `f(caminho, params)` roda antes de cada navegação: `true` deixa passar, `false` cancela e volta, um texto (`"/login"`) redireciona. Pode esperar (async) |
+| `Router.start:` | começa a ouvir a URL e resolve a atual. Chame **depois** do `Dom.mount` |
+| `Router.go:"/user/7"`, `Router.back:` | navegam |
+| `Router.path:`, `Router.params:`, `Router.query:` | leem a rota atual |
+
+No HTML, a rota vira um state reativo: `$path`, `$route` (o padrão que casou, ou `*`), `$params` e `$query`. Dá para usar direto nas expressões e nas rotas declarativas:
+
+```html
+<a href="#/" data-class="ativo: $path == '/'">Início</a>
+<template data-route="/user/:id"><h1>Usuário {{$params.id}} (aba {{$query.aba}})</h1></template>
+<template data-route="*"><p>Não achei {{$path}}</p></template>
+```
+
+`<template data-route="/padrão">` registra a rota sozinho e mostra o conteúdo só quando ela casa; `data-route="*"` é o "não encontrado". Ainda não existe o modo sem `#` (history), que pede um fallback no servidor.
+
 ### Estilo direto em um `Element`
 
 Um parâmetro `params[e[Element]]` (ou uma variável vinda de `Dom.get:`/`Dom.create:`) aceita propriedades de CSS como chamada:
