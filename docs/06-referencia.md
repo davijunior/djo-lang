@@ -3,9 +3,9 @@
 ## Palavras reservadas
 
 `f var arr map print params return true false nil input cond while until for eng if elif else
-match and or not pick struct sonof interface action super nocall`
+match and or not pick struct sonof interface action super nocall const enum`
 
-(`each` e `in` valem dentro do `for`.)
+(`each` e `in` valem dentro do `for`. `async` só é palavra quando vem como `async:nome:args`, e `drop` é uma função nativa: nenhum dos dois é reservado.)
 
 (`val` e `case` valem dentro do `match`.)
 
