@@ -9,7 +9,8 @@ var r = Mail.send:{
     "text": "Olá, Ana. Sua conta foi criada.",
     "html": "<p>Olá, <b>Ana</b>. Sua conta foi criada.</p>"
 }
-if r["ok"]
+if
+    cond[r["ok"]]
     print "enviado"
 else
     print "não enviei: " + r["error"]

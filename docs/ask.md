@@ -1,8 +1,8 @@
 # /ask — perguntas em linguagem natural (RASCUNHO técnico)
 
-> **Estado:** rascunho dos marcos (a)–(e). Existem a **política** (`ask.djo`), o **motor de
-> consulta parametrizado**, o **parser de frases** (PT/EN) e o **endpoint HTTP** `/ask`. **Ainda não existe** o endpoint
-> HTTP `/ask`, a página humana, `Ask.reply` em uso, `per_minute`, nem escrita. A especificação
+> **Estado:** o `/ask` está implementado: a **política** (`ask.djo`), o **motor de consulta
+> parametrizado**, o **parser de frases** (PT/EN), o **endpoint HTTP** `/ask`, a **página humana**,
+> `Ask.reply` e `per_minute`. **Ainda não existe** escrita: o `/ask` só lê. A especificação
 > do autor prevalece sobre este texto onde divergirem.
 
 O `/ask` é para **humanos** e para sites de terceiros falarem com o site em linguagem natural.
@@ -88,8 +88,8 @@ Sem `ask.djo` o `/ask` não existe (cai nas rotas normais: 404 igual a qualquer 
 manifesto nem no `llms.txt`. Funciona nos modos páginas e rotas.
 
 ```
-Ask.db:"site.db"                      # banco consultado (arquivo do site ou postgres:// / mysql://)
-Ask.level_from:"nivel_do_pedido"      # função do core/, sem parâmetros: devolve "public" | "agent" | "admin"
+Ask.db:"site.db"                      // banco consultado (arquivo do site ou postgres:// / mysql://)
+Ask.level_from:"nivel_do_pedido"      // função do core/, sem parâmetros: devolve "public" | "agent" | "admin"
 Ask.limits:{"per_minute": 30, "global_per_minute": 600}
 ```
 

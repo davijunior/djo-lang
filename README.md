@@ -68,18 +68,18 @@ Um **booster** é código pronto em djo que o projeto chama pelo nome: `djo boos
 
 ## Documentação
 
-1. [O básico](docs/01-basico.md): variáveis, tipos, funções, condicionais e laços
-2. [Structs](docs/02-structs.md): campos, valores padrão, métodos, composição e herança
+1. [O básico](docs/01-basico.md): variáveis, tipos, `const`, funções, condicionais, laços, erros, `promise` e `async`
+2. [Structs](docs/02-structs.md): campos, valores padrão, métodos, composição, herança, `enum`, interfaces e `fields`/`methods`
 3. [Mapas e Json](docs/03-mapas-json.md)
 4. [Web](docs/04-web.md): servidor, templates, rotas (por arquivo e `rotas.djo`), `core/`, `Http`, sessões, CSRF, senhas e upload
 5. [Banco de dados](docs/05-banco.md): `Db` (SQLite, PostgreSQL e MySQL)
-6. [Referência](docs/06-referencia.md): todas as funções, `Time` e mensagens de erro
+6. [Referência](docs/06-referencia.md): todas as funções, `Time`, mensagens de erro e o `djo check`
 7. [Builds e IoT](docs/07-builds.md): perfis `full`, `lite`, `noweb`, `tiny` e `nano` (3 MB)
 8. [Hardware](docs/08-iot.md): porta serial (`Serial`), `Time.sleep`
 9. [Empacotar](docs/09-empacotar.md): `djo build` gera um executável único com o seu site
 10. [Agentes](docs/10-agentes.md): `action`, rotas para agentes e o manifesto
 11. [Releases](docs/11-releases.md): instalar sem Go e publicar uma versão
-12. [Boosters](docs/12-boosters.md): código pronto que o projeto chama pelo nome (os oficiais são o `markdown` e o `expect`)
+12. [Boosters](docs/12-boosters.md): código pronto que o projeto chama pelo nome (os oficiais são o `markdown`, o `expect` e o `front`)
 13. [Fazendo uma API](docs/13-api.md): leituras, `action`s com `PUT`/`PATCH`/`DELETE`, token (`Http.bearer:`) e CORS
 14. [Testes](docs/14-testes.md): `djo spec`, funções `it_...` e o booster `expect`, com rotas chamadas em processo
 15. [E-mail](docs/15-email.md): `Mail.send` por SMTP, com TLS obrigatório
