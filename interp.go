@@ -366,6 +366,9 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 			fail(n.Line, "o for percorre Arr, Map ou String, mas isso é %s", typeName(c))
 		}
 		_, isMap := coll.(*Map)
+		for _, name := range n.Vars {
+			in.checkNotShadow(name, n.Line)
+		}
 		for _, row := range rows {
 			in.tick()
 			loop := newEnv(env)
@@ -384,6 +387,7 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 	case *UntilStmt:
 		loop := newEnv(env)
 		if a, ok := n.Init.(*AssignStmt); ok && a.Target == nil {
+			in.checkNotShadow(a.Name, a.Line)
 			loop.vars[a.Name] = in.eval(a.Value, loop) // 'i=0' declara i no laço
 		} else {
 			in.exec(n.Init, loop)
