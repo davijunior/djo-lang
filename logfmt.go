@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -94,12 +95,24 @@ var scrubRes = []struct {
 
 var secretEnvRe = regexp.MustCompile(`(?i)(KEY|SECRET|TOKEN|PASS|PWD|DSN|CREDENTIAL)`)
 
+// secretKeys guarda, por nome de variável, se ela é segredo (o nome decide, então vale guardar).
+var secretKeys sync.Map
+
+func secretKey(k string) bool {
+	if v, ok := secretKeys.Load(k); ok {
+		return v.(bool)
+	}
+	b := secretEnvRe.MatchString(k)
+	secretKeys.Store(k, b)
+	return b
+}
+
 // secretValues lê, do ambiente, os valores que nunca devem aparecer no log.
 func secretValues() []string {
 	var out []string
 	for _, kv := range os.Environ() {
 		k, v, _ := strings.Cut(kv, "=")
-		if len(v) >= 6 && (strings.HasPrefix(k, cryptoPrefix) || secretEnvRe.MatchString(k)) {
+		if len(v) >= 6 && (strings.HasPrefix(k, cryptoPrefix) || secretKey(k)) {
 			out = append(out, v)
 		}
 	}

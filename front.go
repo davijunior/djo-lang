@@ -99,8 +99,8 @@ func compileFront(root, file string) (string, error) {
 	if err := in.loadBoosters(root); err != nil {
 		return "", err
 	}
-	in.global.vars["__fonte"] = string(src)
-	in.global.vars["__nome"] = rel
+	in.global.set("__fonte", string(src))
+	in.global.set("__nome", rel)
 	prog, err := Parse("var __r = front." + kind + ":__fonte:__nome")
 	if err != nil {
 		return "", err
@@ -108,7 +108,8 @@ func compileFront(root, file string) (string, error) {
 	if err := in.Run(prog); err != nil {
 		return "", err
 	}
-	r, _ := in.global.vars["__r"].(*Map)
+	rv, _ := in.global.vars.get("__r")
+	r, _ := rv.(*Map)
 	if r == nil {
 		return "", &djoError{Msg: rel + ": o booster front não devolveu um resultado"}
 	}

@@ -12,7 +12,7 @@ import (
 )
 
 type Env struct {
-	vars   map[string]any
+	vars   varTable
 	locked map[string]string // variável -> tipo travado (vem de params tipados)
 	consts map[string]bool   // nomes declarados com const neste bloco
 	parent *Env
@@ -23,18 +23,100 @@ type Env struct {
 }
 
 func newEnv(parent *Env) *Env {
-	return &Env{vars: map[string]any{}, locked: map[string]string{}, parent: parent}
+	// locked nasce nulo: só params tipados e arr/map o usam (ler de um mapa nulo é válido).
+	return &Env{parent: parent}
+}
+
+// varTable guarda as variáveis de um escopo. Escopos têm poucas variáveis, então uma lista
+// com busca linear (sem cálculo de hash, sem alocar mapa) é mais barata que um mapa; passando
+// de varTableMax nomes (páginas e scripts grandes) a tabela vira um mapa.
+type varTable struct {
+	list []varEntry
+	m    map[string]any
+}
+
+type varEntry struct {
+	name string
+	val  any
+}
+
+const varTableMax = 12
+
+func (t *varTable) get(name string) (any, bool) {
+	if t.m != nil {
+		v, ok := t.m[name]
+		return v, ok
+	}
+	for i := range t.list {
+		if t.list[i].name == name {
+			return t.list[i].val, true
+		}
+	}
+	return nil, false
+}
+
+func (t *varTable) set(name string, v any) {
+	if t.m != nil {
+		t.m[name] = v
+		return
+	}
+	for i := range t.list {
+		if t.list[i].name == name {
+			t.list[i].val = v
+			return
+		}
+	}
+	if len(t.list) >= varTableMax {
+		t.m = make(map[string]any, 2*varTableMax)
+		for _, e := range t.list {
+			t.m[e.name] = e.val
+		}
+		t.m[name] = v
+		t.list = nil
+		return
+	}
+	if t.list == nil {
+		t.list = make([]varEntry, 0, 3) // uma alocação só para escopos pequenos
+	}
+	t.list = append(t.list, varEntry{name, v})
+}
+
+// each percorre as variáveis (a ordem não é garantida quando a tabela virou mapa).
+func (t *varTable) each(f func(string, any)) {
+	if t.m != nil {
+		for k, v := range t.m {
+			f(k, v)
+		}
+		return
+	}
+	for _, e := range t.list {
+		f(e.name, e.val)
+	}
+}
+
+// set grava uma variável neste escopo (o mapa só nasce na primeira gravação:
+// a maioria dos blocos if e dos corpos de laço não declara nada).
+func (e *Env) set(name string, v any) {
+	e.vars.set(name, v)
+}
+
+// lock trava o tipo de uma variável deste escopo (cria o mapa na primeira vez).
+func (e *Env) lock(name, typ string) {
+	if e.locked == nil {
+		e.locked = map[string]string{}
+	}
+	e.locked[name] = typ
 }
 
 func (e *Env) get(name string) (any, bool) {
 	for c := e; c != nil; c = c.parent {
-		if v, ok := c.vars[name]; ok {
+		if v, ok := c.vars.get(name); ok {
 			return v, true
 		}
 		if c.src != nil {
 			if v, ok := c.src.get(name); ok {
 				v = deepCopy(v)
-				c.vars[name] = v
+				c.set(name, v)
 				return v, true
 			}
 		}
@@ -45,7 +127,7 @@ func (e *Env) get(name string) (any, bool) {
 // isOuter diz se o nome resolve para uma variável de fora de um promise.
 func (e *Env) isOuter(name string) bool {
 	for c := e; c != nil; c = c.parent {
-		if _, ok := c.vars[name]; ok {
+		if _, ok := c.vars.get(name); ok {
 			return c.outer
 		}
 		if c.src != nil {
@@ -70,12 +152,12 @@ const (
 // assign respeita o tipo travado; devolve o tipo exigido quando recusa.
 func (e *Env) assign(name string, v any) (assignResult, string) {
 	for c := e; c != nil; c = c.parent {
-		if _, ok := c.vars[name]; !ok && c.src != nil {
+		if _, ok := c.vars.get(name); !ok && c.src != nil {
 			if _, ok := c.src.get(name); ok {
 				return outerLocked, ""
 			}
 		}
-		if _, ok := c.vars[name]; ok {
+		if _, ok := c.vars.get(name); ok {
 			if c.outer {
 				return outerLocked, ""
 			}
@@ -89,7 +171,7 @@ func (e *Env) assign(name string, v any) (assignResult, string) {
 				}
 				v = cv
 			}
-			c.vars[name] = v
+			c.set(name, v)
 			return assigned, ""
 		}
 	}
@@ -234,12 +316,12 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 	case *FuncDecl, *StructDecl, *InterfaceDecl:
 		// já registradas em execBlock
 	case *ConstStmt:
-		if _, dup := env.vars[n.Name]; dup && !in.Echo {
+		if _, dup := env.vars.get(n.Name); dup && !in.Echo {
 			failc(n.Line, codeConstDup, "'%s' já foi declarado neste bloco", n.Name)
 		}
 		in.checkNotShadow(n.Name, n.Line)
 		v := in.eval(n.Init, env)
-		env.vars[n.Name] = v
+		env.set(n.Name, v)
 		delete(env.locked, n.Name)
 		if env.consts == nil {
 			env.consts = map[string]bool{}
@@ -255,15 +337,15 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 			if _, ok := v.(*Array); !ok {
 				fail(n.Line, "'arr %s' precisa receber uma lista, mas recebeu %s", n.Name, typeName(v))
 			}
-			env.locked[n.Name] = "Arr"
+			env.lock(n.Name, "Arr")
 		}
 		if n.IsMap {
 			if _, ok := v.(*Map); !ok {
 				fail(n.Line, "'map %s' precisa receber um mapa, mas recebeu %s", n.Name, typeName(v))
 			}
-			env.locked[n.Name] = "Map"
+			env.lock(n.Name, "Map")
 		}
-		env.vars[n.Name] = v
+		env.set(n.Name, v)
 		delete(env.consts, n.Name)
 	case *AssignStmt:
 		v := in.evalValue(n.Value, env)
@@ -373,11 +455,12 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 			loop := newEnv(env)
 			switch {
 			case len(n.Vars) == 2:
-				loop.vars[n.Vars[0]], loop.vars[n.Vars[1]] = row[0], row[1]
+				loop.set(n.Vars[0], row[0])
+				loop.set(n.Vars[1], row[1])
 			case isMap:
-				loop.vars[n.Vars[0]] = row[0] // um nome só em mapa: as chaves
+				loop.set(n.Vars[0], row[0]) // um nome só em mapa: as chaves
 			default:
-				loop.vars[n.Vars[0]] = row[1]
+				loop.set(n.Vars[0], row[1])
 			}
 			if v, returned := in.execBlock(n.Body, loop); returned {
 				return v, true
@@ -387,7 +470,7 @@ func (in *Interp) exec(s Stmt, env *Env) (any, bool) {
 		loop := newEnv(env)
 		if a, ok := n.Init.(*AssignStmt); ok && a.Target == nil {
 			in.checkNotShadow(a.Name, a.Line)
-			loop.vars[a.Name] = in.eval(a.Value, loop) // 'i=0' declara i no laço
+			loop.set(a.Name, in.eval(a.Value, loop)) // 'i=0' declara i no laço
 		} else {
 			in.exec(n.Init, loop)
 		}
@@ -736,9 +819,9 @@ func (in *Interp) invoke(fd *FuncDecl, label string, args []Expr, env *Env, self
 	}
 	local := newEnv(in.global)
 	if self != nil {
-		local.vars["self"] = self
+		local.set("self", self)
 		if fd.Owner != nil && fd.Owner.ParentSD != nil {
-			local.vars["super"] = &superRef{self, fd.Owner.ParentSD}
+			local.set("super", &superRef{self, fd.Owner.ParentSD})
 		}
 	}
 	for i, p := range fd.Params {
@@ -748,9 +831,9 @@ func (in *Interp) invoke(fd *FuncDecl, label string, args []Expr, env *Env, self
 			fail(line, "o parâmetro '%s' de '%s' deve ser %s, mas recebeu %s%s", p.Name, label, p.Type, typeName(raw), hint(p.Type, raw))
 		}
 		in.checkNotShadow(p.Name, line)
-		local.vars[p.Name] = v
+		local.set(p.Name, v)
 		if p.Type != "Any" {
-			local.locked[p.Name] = p.Type
+			local.lock(p.Name, p.Type)
 		}
 	}
 	in.depth++
