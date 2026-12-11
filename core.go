@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -64,6 +65,9 @@ func (in *Interp) loadCore(root string) error {
 			switch d := s.(type) {
 			case *FuncDecl:
 				d.File, _ = filepath.Rel(root, f)
+				if prev, ok := in.funcs[d.Name]; ok && prev.File != "" {
+					return coreError(root, f, &djoError{Line: d.Line, Code: codeFuncDup, Msg: fmt.Sprintf("a função '%s' já existe no core (%s, linha %d); funções soltas não podem repetir o nome", d.Name, prev.File, prev.Line)})
+				}
 				in.funcs[d.Name] = d
 			case *StructDecl:
 				if err := in.declareErr(d.Name, d.Line, d, nil); err != nil {

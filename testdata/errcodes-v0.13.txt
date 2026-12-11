@@ -20,6 +20,7 @@ db_job_arg
 db_open_global
 db_same_file
 db_stale
+function_duplicate
 interp_empty
 interp_unclosed
 invalid_escape
