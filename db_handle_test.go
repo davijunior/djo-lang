@@ -215,7 +215,7 @@ func TestDbHandleDeOutraExecucao(t *testing.T) {
 	}
 	h := a.dbList[0]
 	b := NewInterp(&bytes.Buffer{})
-	b.global.vars["velho"] = h
+	b.global.set("velho", h)
 	prog, _ = Parse("Db.query:velho:\"SELECT 1\"\n")
 	err := b.Run(prog)
 	wantCode(t, err, "db_stale")

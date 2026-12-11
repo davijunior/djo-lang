@@ -113,13 +113,9 @@ func didYouMean(name string, cands []string) string {
 func (in *Interp) visibleNames(env *Env) []string {
 	var out []string
 	for e := env; e != nil; e = e.parent {
-		for k := range e.vars {
-			out = append(out, k)
-		}
+		e.vars.each(func(k string, _ any) { out = append(out, k) })
 		if e.src != nil {
-			for k := range e.src.vars {
-				out = append(out, k)
-			}
+			e.src.vars.each(func(k string, _ any) { out = append(out, k) })
 		}
 	}
 	for k := range in.funcs {

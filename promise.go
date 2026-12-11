@@ -231,8 +231,8 @@ func (in *Interp) startPromise(pe *PromiseExpr, env *Env) *promiseHandle {
 	}
 	h := &promiseHandle{in: in}
 	savedOut, savedGlobal, savedTx := in.out, in.global, in.promOuter
-	view := &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: env}
-	in.global = &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: savedGlobal}
+	view := &Env{locked: map[string]string{}, outer: true, src: env}
+	in.global = &Env{locked: map[string]string{}, outer: true, src: savedGlobal}
 	in.prom++
 	outer := in.txSnapshot() // bancos com transação aberta fora deste promise: o bloco não os usa
 	for k := range savedTx {
@@ -299,7 +299,7 @@ func (in *Interp) runParts(pe *PromiseExpr, view *Env) (val any, sig any, final 
 				e := newEnv(view)
 				if c.Param != "" {
 					in.checkNotShadow(c.Param, pe.Line)
-					e.vars[c.Param] = arg
+					e.set(c.Param, arg)
 				}
 				val = runBlock(c.Body, e)
 			})

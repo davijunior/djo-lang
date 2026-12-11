@@ -106,8 +106,8 @@ func TestTextoComCraseNoTemplate(t *testing.T) {
 	}
 	var buf strings.Builder
 	in := NewInterp(&buf)
-	in.global.vars["n"] = int64(2)
-	in.global.vars["v"] = "<b>"
+	in.global.set("n", int64(2))
+	in.global.set("v", "<b>")
 	if err := in.Run(prog); err != nil {
 		t.Fatal(err)
 	}

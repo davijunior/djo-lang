@@ -172,7 +172,7 @@ func (ft *forkTable) fork(h *dbHandle) *dbHandle {
 
 // snapshotEnv achata a cadeia de ambientes numa cópia funda (um só Env), com os tipos travados e as constantes.
 func snapshotEnv(env *Env, seen map[any]any) *Env {
-	snap := &Env{vars: map[string]any{}, locked: map[string]string{}, consts: map[string]bool{}}
+	snap := &Env{locked: map[string]string{}, consts: map[string]bool{}}
 	var chain []*Env
 	for c := env; c != nil; c = c.parent {
 		chain = append(chain, c)
@@ -181,21 +181,21 @@ func snapshotEnv(env *Env, seen map[any]any) *Env {
 		c := chain[i]
 		if c.src != nil { // uma visão "de fora" de um promise de cima: o que ela ainda não copiou vem da origem
 			s := snapshotEnv(c.src, seen)
-			for k, v := range s.vars {
-				snap.vars[k] = v
-				snap.locked[k] = s.locked[k]
+			s.vars.each(func(k string, v any) {
+				snap.set(k, v)
+				snap.lock(k, s.locked[k])
 				snap.consts[k] = s.consts[k]
-			}
+			})
 		}
-		for k, v := range c.vars {
-			snap.vars[k] = deepCopyM(v, seen)
+		c.vars.each(func(k string, v any) {
+			snap.set(k, deepCopyM(v, seen))
 			if t, ok := c.locked[k]; ok {
-				snap.locked[k] = t
+				snap.lock(k, t)
 			} else {
 				delete(snap.locked, k)
 			}
 			snap.consts[k] = c.consts[k]
-		}
+		})
 	}
 	for k, t := range snap.locked {
 		if t == "" {
@@ -281,8 +281,8 @@ func (in *Interp) startConc(pe *PromiseExpr, env *Env) (*promiseHandle, bool) {
 	c := in.fork()
 	ft := &forkTable{owner: c, from: in, m: map[*dbHandle]*dbHandle{}}
 	seen := map[any]any{forkKey{}: ft}
-	view := &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: snapshotEnv(env, seen)}
-	c.global = &Env{vars: map[string]any{}, locked: map[string]string{}, outer: true, src: snapshotEnv(in.global, seen)}
+	view := &Env{locked: map[string]string{}, outer: true, src: snapshotEnv(env, seen)}
+	c.global = &Env{locked: map[string]string{}, outer: true, src: snapshotEnv(in.global, seen)}
 	sw := in.seqOut()
 	slot := sw.slot()
 

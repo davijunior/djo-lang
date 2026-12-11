@@ -140,7 +140,7 @@ func (in *Interp) addConst(tab map[string]*constEntry, d *ConstStmt, funcs ...ma
 // isConstName diz se o nome é uma constante agora: a do bloco mais próximo, ou a do core/ se nenhuma variável a esconde.
 func (in *Interp) isConstName(name string, env *Env) bool {
 	for c := env; c != nil; c = c.parent {
-		if _, ok := c.vars[name]; ok {
+		if _, ok := c.vars.get(name); ok {
 			return c.consts[name]
 		}
 	}
