@@ -327,6 +327,7 @@ erro (linha 3): divisão por zero
 | `nil_index` | `x["a"]` com `x` nil (a mensagem diz qual expressão era nil) |
 | `booster_function` | função que o booster não expõe (a mensagem lista as que ele expõe) |
 | `type_duplicate` | duas structs, interfaces, enums ou variantes com o mesmo nome |
+| `function_duplicate` | duas funções soltas (`f`) com o mesmo nome no `core/`, no mesmo arquivo ou em arquivos diferentes |
 
 **`const`**
 

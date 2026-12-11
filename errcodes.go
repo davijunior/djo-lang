@@ -34,6 +34,7 @@ var errorCodes = []errCodeInfo{
 	{codeNilIndex, "linguagem", "`x[\"a\"]` com `x` nil (a mensagem diz qual expressão era nil)"},
 	{codeBoosterFn, "linguagem", "função que o booster não expõe (a mensagem lista as que ele expõe)"},
 	{codeTypeDup, "linguagem", "duas structs, interfaces, enums ou variantes com o mesmo nome"},
+	{codeFuncDup, "linguagem", "duas funções soltas (`f`) com o mesmo nome no `core/`, no mesmo arquivo ou em arquivos diferentes"},
 	{codeConstAssign, "const", "reatribuir ou alterar por dentro uma `const`"},
 	{codeConstNotConst, "const", "`const` com chamada de função ou outro valor que não é fixo"},
 	{codeConstDup, "const", "`const` repetida, com o nome de uma função, ou `var` com o nome de uma `const` do mesmo bloco"},

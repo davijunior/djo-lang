@@ -41,6 +41,7 @@ const (
 	codeConstShadow    = "const_shadow"
 	codeConstCycle     = "const_cycle"
 	codeTypeDup        = "type_duplicate"
+	codeFuncDup        = "function_duplicate"
 	codeAsyncNotFunc   = "async_not_function"
 	codeAsyncUnknown   = "async_unknown_function"
 	codeLimitArgs      = "limit_args"
