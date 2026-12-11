@@ -178,7 +178,7 @@ GET /posts?campos=id,autor             → "autor" inteiro
 ```
 
 - Um campo que não existe no tipo dá `400` **sem executar a página**, e a mensagem lista os campos válidos.
-- Rota sem `"returns"` responde `400` a `?campos=`: o recorte precisa do tipo para saber o que é válido.
+- Rota sem `"returns"` responde `400` a `?campos=`: o recorte precisa do tipo para saber o que é válido. (A única exceção é a saudação padrão da `/`, que o djo gera sozinho e ignora o `?campos=`.)
 - Vale só na face de agente (a tela ignora). Combina com `ETag` e `"cache"`: cada `?campos=` tem a sua entrada.
 - O recorte acontece depois que a página roda e **não** diminui o trabalho do servidor, só o que trafega.
   Para poupar o trabalho, use `"cache"`.
@@ -266,8 +266,7 @@ Sem vaga ou acima da taxa, o agente recebe `429 Too Many Requests` com `Retry-Af
 Sem proxy confiável, todos parecem ter o IP do proxy: ajuste `-agent-rate` para o total, ou `0` e limite no próprio proxy.
 
 **Código já interpretado.** O servidor guarda a versão interpretada de cada `.djo`, `.djo.html` e `core/`,
-refeita só quando o arquivo muda (horário ou tamanho). Isso vale para todas as páginas, de pessoas ou agentes, e
-praticamente dobrou a vazão no benchmark do repositório (`go test -bench .`).
+refeita só quando o arquivo muda (horário ou tamanho). Isso vale para todas as páginas, de pessoas ou agentes. Sem `-dev`, o servidor confere os arquivos do `core/` no máximo uma vez por segundo (veja [Web](04-web.md#a-pasta-core)).
 
 O manifesto também leva `ETag` e `Cache-Control: max-age=60`.
 
